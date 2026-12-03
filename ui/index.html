@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Worktree Manager</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<style>
+  /* Semantic tokens modelled on macOS system colours; they follow light/dark mode and the system accent colour. */
+  :root {
+    color-scheme: light dark;
+    --win:#ffffff; --side:#f2f2f4; --label:#1d1d1f; --label2:rgba(60,60,67,.62); --label3:rgba(60,60,67,.32);
+    --sep:rgba(0,0,0,.10); --fill:rgba(120,120,128,.10); --fill2:rgba(120,120,128,.16); --hover:rgba(120,120,128,.08);
+    --accent:#007aff; --accent-text:#fff;
+    --green:#34c759; --orange:#ff9500; --blue:#007aff; --red:#ff3b30; --gray:#8e8e93; --red-text:#d70015;
+    --shadow:0 10px 40px rgba(0,0,0,.22), 0 0 0 .5px rgba(0,0,0,.12);
+    --side-w:216px; --insp-w:310px;
+  }
+  @media (prefers-color-scheme: dark) { :root {
+    --win:#1e1e1e; --side:#262628; --label:#f5f5f7; --label2:rgba(235,235,245,.62); --label3:rgba(235,235,245,.30);
+    --sep:rgba(255,255,255,.11); --fill:rgba(120,120,128,.24); --fill2:rgba(120,120,128,.36); --hover:rgba(255,255,255,.06);
+    --accent:#0a84ff; --green:#30d158; --orange:#ff9f0a; --blue:#0a84ff; --red:#ff453a; --gray:#98989d; --red-text:#ff6961;
+    --shadow:0 10px 40px rgba(0,0,0,.6), 0 0 0 .5px rgba(255,255,255,.14);
+  } }
+  @supports (color: AccentColor) { :root { --accent:AccentColor; --accent-text:AccentColorText; } }
+
+  * { box-sizing:border-box; -webkit-user-select:none; user-select:none; }
+  input, .selectable { -webkit-user-select:text; user-select:text; }
+  html, body { height:100%; margin:0; }
+  body { font:13px/1.38 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; background:var(--win); color:var(--label);
+    -webkit-font-smoothing:antialiased; cursor:default; overflow:hidden; letter-spacing:-.003em; }
+  button { font:inherit; color:inherit; cursor:default; }
+  svg { display:block; flex:none; width:16px; height:16px; }
+  .empty svg { width:40px; height:40px; }
+  .grp .chev svg { width:12px; height:12px; }
+  .search svg, .btn svg { width:auto; height:auto; }
+  .sec-text { color:var(--label2); } .ter-text { color:var(--label3); }
+  .num { font-variant-numeric:tabular-nums; }
+  :focus-visible { outline:3px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset:-1px; border-radius:6px; }
+
+  /* ---- controls (macOS "regular" size, 24pt tall) ---- */
+  .btn { height:24px; padding:0 11px; border-radius:6px; border:0; background:var(--win); color:var(--label); font-weight:400;
+    box-shadow:0 0 0 .5px var(--sep), 0 .5px 1px rgba(0,0,0,.12); white-space:nowrap; }
+  @media (prefers-color-scheme: dark) { .btn { background:rgba(255,255,255,.12); box-shadow:0 0 0 .5px rgba(255,255,255,.08); } }
+  .btn:active:not(:disabled) { filter:brightness(.92); }
+  .btn:disabled { opacity:.38; }
+  .btn.primary { background:var(--accent); color:var(--accent-text); box-shadow:none; }
+  .btn.destructive { color:var(--red-text); }
+  .btn.link { background:none; box-shadow:none; color:var(--accent); padding:0 6px; }
+  .btn.link:hover:not(:disabled) { text-decoration:underline; }
+  .btn.icon { width:28px; padding:0; display:grid; place-items:center; }
+  .popup { height:24px; padding:0 22px 0 9px; border-radius:6px; border:0; background:var(--win) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='12' fill='none' stroke='%23888' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.5 4.5L4 2l2.5 2.5M1.5 7.5L4 10l2.5-2.5'/%3E%3C/svg%3E") no-repeat right 7px center;
+    box-shadow:0 0 0 .5px var(--sep), 0 .5px 1px rgba(0,0,0,.12); -webkit-appearance:none; appearance:none; color:var(--label); font:inherit; }
+  @media (prefers-color-scheme: dark) { .popup { background-color:rgba(255,255,255,.12); box-shadow:0 0 0 .5px rgba(255,255,255,.08); } }
+  .search { position:relative; width:200px; flex:0 1 200px; min-width:110px; }
+  .search input { width:100%; height:24px; border:0; border-radius:6px; background:var(--fill); padding:0 8px 0 26px; font:inherit; color:var(--label); outline:none; }
+  .search input:focus { box-shadow:0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent); }
+  .search svg { position:absolute; left:8px; top:6px; color:var(--label2); }
+  .search input::placeholder { color:var(--label2); }
+
+  /* ---- layout ---- */
+  #app { display:grid; grid-template-columns:var(--side-w) minmax(0,1fr) auto; height:100vh; }
+  #app.no-side { grid-template-columns:0 minmax(0,1fr) auto; }
+  #app.no-side #sidebar { display:none; }
+  .drag { -webkit-app-region:drag; }
+
+  #sidebar { background:var(--side); border-right:.5px solid var(--sep); display:flex; flex-direction:column; min-width:0; min-height:0; overflow:hidden; }
+  #sidebar .top { height:52px; flex:none; }
+  #nav { flex:1 1 0; min-height:0; overflow:auto; padding:0 10px 8px; }
+  .nav-h { font-size:11px; font-weight:600; color:var(--label2); padding:12px 8px 4px; }
+  .nav-i { display:flex; align-items:center; gap:8px; height:28px; padding:0 8px; border-radius:6px; width:100%; border:0; background:none; text-align:left; }
+  .nav-i:hover { background:var(--hover); }
+  .nav-i.on { background:var(--fill2); font-weight:500; }
+  .nav-i .ic { width:18px; display:grid; place-items:center; }
+  .nav-i .t { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .nav-i .c { color:var(--label2); font-variant-numeric:tabular-nums; font-size:12px; }
+  #storage { padding:12px 16px 14px; border-top:.5px solid var(--sep); font-size:11.5px; }
+  .meter { height:5px; border-radius:3px; background:var(--fill2); overflow:hidden; margin:6px 0 5px; }
+  .meter i { display:block; height:100%; background:var(--accent); border-radius:3px; transition:width .3s; }
+  .meter.low i { background:var(--red); }
+
+  #main { display:flex; flex-direction:column; min-width:0; min-height:0; background:var(--win); }
+  #toolbar { height:52px; flex:none; display:flex; align-items:center; gap:8px; padding:0 14px 0 16px; border-bottom:.5px solid var(--sep); }
+  #toolbar .titles { flex:1 0 170px; min-width:170px; }
+  #title { font-size:15px; font-weight:600; letter-spacing:-.01em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #subtitle { font-size:11.5px; color:var(--label2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #notice { flex:none; }
+  .notice { display:flex; align-items:center; gap:8px; padding:7px 16px; background:color-mix(in srgb, var(--orange) 13%, var(--win)); border-bottom:.5px solid var(--sep); font-size:12px; }
+  .notice .tx { flex:1; min-width:0; }
+
+  #list { flex:1; overflow:auto; outline:none; position:relative; }
+  .cols, .row { display:grid; grid-template-columns:30px minmax(160px,1fr) minmax(120px,190px) 86px 104px 44px; align-items:center; column-gap:8px; padding:0 14px 0 12px; }
+  .cols { position:sticky; top:0; z-index:3; height:26px; background:var(--win); border-bottom:.5px solid var(--sep); font-size:11px; font-weight:500; color:var(--label2); }
+  .cols .r, .row .r { text-align:right; }
+  .row { min-height:50px; border-bottom:.5px solid var(--sep); position:relative; }
+  .row.member > .nm { padding-left:14px; }
+  .row:hover:not(.sel) { background:var(--hover); }
+  .row.sel { background:var(--accent); color:var(--accent-text); --mark:var(--accent); }
+  .row.sel .sec-text { color:color-mix(in srgb, var(--accent-text) 78%, transparent); }
+  .row.sel .gl { color:var(--accent-text); }
+  #list:not(:focus-within) .row.sel { background:var(--fill2); color:var(--label); --mark:var(--fill2); }
+  #list:not(:focus-within) .row.sel .sec-text { color:var(--label2); }
+  #list:not(:focus-within) .row.sel .gl { color:inherit; }
+  .gl { width:20px; height:20px; }
+  .nm .n1 { font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .nm .n2 { font-size:11.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .tag { font-size:10.5px; border-radius:4px; padding:0 5px; margin-left:6px; background:var(--fill); color:var(--label2); font-weight:500; vertical-align:1px; }
+  .row.sel .tag { background:rgba(255,255,255,.22); color:inherit; }
+  .st .s1 { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .st .s2 { font-size:11.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .bar { height:3px; border-radius:2px; background:var(--fill2); margin:4px 0 0 auto; width:64px; overflow:hidden; }
+  .bar i { display:block; height:100%; background:var(--label3); }
+  .row.sel .bar i { background:var(--accent-text); } .row.sel .bar { background:rgba(255,255,255,.3); }
+  .shim { display:inline-block; width:44px; height:11px; border-radius:4px; background:linear-gradient(90deg,var(--fill),var(--fill2),var(--fill)); background-size:200% 100%; animation:sh 1.2s linear infinite; }
+  @keyframes sh { to { background-position:-200% 0; } }
+  .chip { border:0; background:var(--fill); border-radius:9px; padding:0 8px; height:18px; font-size:11px; }
+
+  .grp { display:flex; align-items:center; gap:8px; height:38px; padding:0 14px 0 12px; position:sticky; top:26px; z-index:2; background:color-mix(in srgb, var(--side) 88%, var(--win)); border-bottom:.5px solid var(--sep); border-top:.5px solid var(--sep); }
+  .grp .chev { width:14px; display:grid; place-items:center; color:var(--label2); transition:transform .15s; } .grp.shut .chev { transform:rotate(-90deg); }
+  .grp .k { font-weight:600; } .grp .sp { flex:1; }
+  .empty { display:flex; flex-direction:column; align-items:center; justify-content:center; height:100%; min-height:240px; color:var(--label2); gap:6px; text-align:center; padding:20px; }
+  .empty b { font-size:15px; color:var(--label); font-weight:600; }
+
+  .chat { display:grid; grid-template-columns:30px minmax(0,1fr) auto auto; gap:10px; align-items:center; min-height:54px; padding:6px 14px 6px 12px; border-bottom:.5px solid var(--sep); }
+  .chat:hover { background:var(--hover); }
+  .chat .n1 { font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .chat .n2 { font-size:11.5px; }
+  .chat .popup { max-width:210px; }
+
+  #inspector { width:0; overflow:hidden; border-left:.5px solid var(--sep); background:var(--win); display:flex; flex-direction:column; transition:width .2s ease; }
+  #app.insp #inspector { width:var(--insp-w); }
+  #inspector > div { width:var(--insp-w); }
+  #inspector .ibody { flex:1; overflow:auto; padding:62px 16px 16px; display:flex; flex-direction:column; gap:18px; }
+  #inspector .ifoot { padding:12px 16px; border-top:.5px solid var(--sep); display:flex; gap:8px; justify-content:flex-end; }
+  .ihead { display:flex; gap:10px; align-items:flex-start; } .ihead .gl { width:30px; height:30px; }
+  .ihead .t { font-size:15px; font-weight:600; letter-spacing:-.01em; word-break:break-all; }
+  .isec h4 { margin:0 0 6px; font-size:11px; font-weight:600; color:var(--label2); }
+  .kv { display:grid; grid-template-columns:86px minmax(0,1fr); gap:5px 8px; margin:0; font-size:12px; } .kv dt { color:var(--label2); } .kv dd { margin:0; word-break:break-all; }
+  .btnrow { display:flex; flex-wrap:wrap; gap:6px; }
+  .mini { display:flex; align-items:center; gap:8px; padding:6px 0; border-bottom:.5px solid var(--sep); } .mini:last-child { border:0; }
+  .mini .t { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+  #scrim { position:fixed; inset:0; display:none; justify-content:center; align-items:flex-start; background:rgba(0,0,0,.18); z-index:50; }
+  #scrim.on { display:flex; }
+  .sheet { width:min(440px, 92vw); margin-top:0; background:var(--win); border-radius:0 0 12px 12px; box-shadow:var(--shadow); padding:20px 20px 16px; max-height:88vh; display:flex; flex-direction:column; gap:12px; animation:drop .22s cubic-bezier(.2,.8,.2,1); }
+  @keyframes drop { from { transform:translateY(-100%); } to { transform:none; } }
+  @media (prefers-reduced-motion: reduce) { .sheet, #inspector { animation:none; transition:none; } }
+  .sheet .head { display:flex; gap:14px; } .sheet .appicon { width:48px; height:48px; border-radius:11px; flex:none; }
+  .sheet h2 { margin:0 0 4px; font-size:13px; font-weight:700; } .sheet p { margin:0; font-size:12px; color:var(--label2); }
+  .sheet .body { overflow:auto; display:flex; flex-direction:column; gap:10px; }
+  .sheet .foot { display:flex; gap:8px; justify-content:flex-end; align-items:center; }
+  .box { border-radius:8px; background:var(--fill); }
+  .box .it { display:flex; gap:8px; align-items:center; padding:6px 10px; border-bottom:.5px solid var(--sep); font-size:12px; } .box .it:last-child { border:0; }
+  .box .it .t { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .caution { font-size:12px; padding:8px 10px; border-radius:8px; background:color-mix(in srgb, var(--orange) 16%, var(--win)); }
+  label.chk { display:flex; gap:7px; align-items:center; font-size:12px; } label.chk input { accent-color:var(--accent); margin:0; }
+  .spin { width:13px; height:13px; border-radius:50%; border:2px solid var(--fill2); border-top-color:var(--accent); animation:rot .7s linear infinite; display:inline-block; }
+  @keyframes rot { to { transform:rotate(360deg); } }
+
+  .ctx { position:fixed; z-index:60; min-width:210px; padding:4px; border-radius:8px; background:color-mix(in srgb, var(--win) 92%, transparent); -webkit-backdrop-filter:blur(30px); backdrop-filter:blur(30px); box-shadow:var(--shadow); }
+  .ctx button { display:flex; width:100%; height:24px; align-items:center; padding:0 10px; border:0; background:none; border-radius:5px; text-align:left; }
+  .ctx button:hover { background:var(--accent); color:var(--accent-text); }
+  .ctx hr { border:0; border-top:.5px solid var(--sep); margin:4px 8px; }
+  #toast { position:fixed; bottom:18px; left:50%; transform:translate(-50%,20px); opacity:0; pointer-events:none; transition:.2s; background:color-mix(in srgb, var(--label) 88%, transparent); color:var(--win); padding:7px 14px; border-radius:16px; font-size:12px; z-index:70; }
+  #toast.on { transform:translate(-50%,0); opacity:1; } #toast.err { background:var(--red); color:#fff; }
+</style>
+</head>
+<body>
+<div id="app" class="insp">
+  <aside id="sidebar">
+    <div class="top drag" id="sbDrag"></div>
+    <nav id="nav" aria-label="Sidebar"></nav>
+    <div id="storage"></div>
+  </aside>
+  <section id="main">
+    <header id="toolbar" class="drag">
+      <div class="titles"><div id="title">Worktree Manager</div><div id="subtitle">Reading…</div></div>
+      <select class="popup" id="groupSel" title="Group By" aria-label="Group By">
+        <option value="ticket">Group by Ticket</option><option value="repo">Group by Repository</option><option value="none">No Grouping</option>
+      </select>
+      <select class="popup" id="sortSel" title="Sort By" aria-label="Sort By">
+        <option value="size">Largest First</option><option value="last">Oldest Activity</option><option value="name">Name</option><option value="status">Status</option>
+      </select>
+      <label class="search"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="6.8" cy="6.8" r="4.6"/><path d="M10.3 10.3L14 14"/></svg>
+        <input type="search" id="q" placeholder="Search" aria-label="Search" autocomplete="off"></label>
+      <button class="btn destructive" id="rmBtn" disabled>Remove…</button>
+      <button class="btn icon" id="inspBtn" title="Toggle Inspector (⌥⌘I)" aria-label="Toggle Inspector"><svg width="15" height="13" viewBox="0 0 15 13" fill="none" stroke="currentColor" stroke-width="1.2"><rect x=".6" y=".6" width="13.8" height="11.8" rx="2.2"/><path d="M9.6 .8v11.4" /></svg></button>
+    </header>
+    <div id="notice"></div>
+    <div id="list" tabindex="0" role="listbox" aria-multiselectable="true" aria-label="Worktrees"></div>
+  </section>
+  <aside id="inspector" aria-label="Inspector"><div id="insp" style="display:flex;flex-direction:column;height:100%"></div></aside>
+</div>
+<div id="scrim"><div class="sheet" id="sheet" role="alertdialog" aria-modal="true"></div></div>
+<div id="ctx"></div>
+<div id="toast" role="status"></div>
+
+<script>
+// ---------- constants ----------
+const STATUS = {
+  safe:     { label:'Safe to Remove', color:'var(--green)',  icon:'check',  help:'The pull request is merged, or closed with every commit on a remote, and the working tree is clean. Nothing here is lost.' },
+  review:   { label:'Needs Review',   color:'var(--orange)', icon:'warn',   help:'No merged pull request was found, so check before removing. It may hold commits that exist nowhere else.' },
+  active:   { label:'Active',         color:'var(--blue)',   icon:'branch', help:'Has an open pull request, so it is probably still in use.' },
+  keep:     { label:'Has Changes',    color:'var(--red)',    icon:'edit',   help:'Uncommitted changes in the working tree. Removing would lose them.' },
+  main:     { label:'Main Checkout',  color:'var(--gray)',   icon:'home',   help:'The primary checkout of the repository. It can’t be removed here.' },
+  prunable: { label:'Prunable',       color:'var(--gray)',   icon:'dash',   help:'Git still lists this worktree but its folder is gone. Pruning clears the entry.' },
+};
+const ORDER = ['safe', 'review', 'prunable', 'keep', 'active', 'main'];
+const ICONS = {
+  check:  '<circle cx="8" cy="8" r="7.2" fill="currentColor"/><path class="mk" d="M4.8 8.3l2.2 2.2 4.2-4.5" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>',
+  warn:   '<path d="M8 1.6L15 14H1z" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path class="mk" d="M8 6v3.3" fill="none" stroke-width="1.5" stroke-linecap="round"/><circle class="mkf" cx="8" cy="11.5" r=".9"/>',
+  branch: '<circle cx="4.6" cy="3.6" r="1.9" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="4.6" cy="12.4" r="1.9" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="11.6" cy="5.8" r="1.9" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M4.6 5.5v5M11.6 7.7c0 2.6-3.2 2.4-7 3.2" fill="none" stroke="currentColor" stroke-width="1.5"/>',
+  edit:   '<circle cx="8" cy="8" r="7.2" fill="currentColor"/><path class="mk" d="M5 11l.5-2.2L10 4.3l1.7 1.7-4.5 4.5z" fill="none" stroke-width="1.3" stroke-linejoin="round"/>',
+  home:   '<path d="M1.8 7.6L8 2.2l6.2 5.4M3.6 6.6v6.8h8.8V6.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>',
+  dash:   '<circle cx="8" cy="8" r="6.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="2.4 2"/>',
+  stack:  '<rect x="1.8" y="2.2" width="12.4" height="3.4" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="1.8" y="6.4" width="12.4" height="3.4" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="1.8" y="10.6" width="12.4" height="3.4" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.4"/>',
+  folder: '<path d="M1.8 4.6a1.4 1.4 0 011.4-1.4h2.9l1.5 1.7h5a1.4 1.4 0 011.4 1.4v5.5a1.4 1.4 0 01-1.4 1.4H3.2a1.4 1.4 0 01-1.4-1.4z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>',
+  chat:   '<path d="M2 3.6A1.6 1.6 0 013.6 2h8.8A1.6 1.6 0 0114 3.6v5.6a1.6 1.6 0 01-1.6 1.6H7.4L4.4 13.6v-2.8h-.8A1.6 1.6 0 012 9.2z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>',
+  chevron:'<path d="M3.4 5.4L8 10l4.6-4.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
+};
+const icon = (name, cls = '', color) => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 16 16'); s.setAttribute('class', cls); s.setAttribute('aria-hidden', 'true');
+  if (color) s.style.color = color; s.innerHTML = ICONS[name]; return s; };
+
+// ---------- helpers ----------
+const $ = (s) => document.querySelector(s);
+const h = (tag, props = {}, ...kids) => { const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) { if (v == null || v === false) continue; k === 'class' ? e.className = v : k.startsWith('on') ? e.addEventListener(k.slice(2), v) : k === 'style' ? e.style.cssText = v : k in e ? e[k] = v : e.setAttribute(k, v); }
+  for (const c of kids.flat(9)) if (c != null && c !== false) e.append(c.nodeType ? c : document.createTextNode(c)); return e; };
+const fmt = (b) => b == null ? '…' : b >= 1e9 ? (b / 1e9).toFixed(1) + ' GB' : b >= 1e6 ? Math.round(b / 1e6) + ' MB' : b > 0 ? Math.round(b / 1e3) + ' KB' : '0 KB';
+const ago = (ms) => { if (!ms) return '–'; const d = (Date.now() - ms) / 864e5; return d < 1 ? 'Today' : d < 2 ? 'Yesterday' : d < 14 ? Math.floor(d) + ' days ago' : d < 60 ? Math.floor(d / 7) + ' weeks ago' : Math.floor(d / 30) + ' months ago'; };
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const store = { get(k, d) { try { const v = localStorage.getItem('wtm2.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } }, set(k, v) { try { localStorage.setItem('wtm2.' + k, JSON.stringify(v)); } catch {} } };
+const total = (w) => w.size ? w.size.total : 0;
+const sum = (l) => l.reduce((s, w) => s + total(w), 0);
+
+// ---------- state ----------
+let S = null, C = null, loadedAt = 0;
+const sel = new Set(); let anchor = null, visible = [];
+const ui = { nav: store.get('nav', { kind: 'all', value: '' }), group: store.get('groupBy', 'ticket'), sort: store.get('sort', 'size'), q: '',
+  inspector: store.get('inspector', true), sidebar: store.get('sidebar', true), shut: new Set(store.get('shut', [])), noticeOff: store.get('noticeOff', '') };
+const find = (p) => S.worktrees.find((w) => w.path === p);
+const chatsOf = (w) => C ? C.filter((c) => c.linked === w.path) : [];
+const selected = () => S ? S.worktrees.filter((w) => sel.has(w.path)) : [];
+
+async function api(name, body) {
+  const r = await fetch('/api/' + name, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {}) });
+  const j = await r.json(); if (!r.ok) throw new Error(j.error || 'Something went wrong.'); return j;
+}
+async function act(name, body, msg) { try { await api(name, body); if (msg) toast(msg); } catch (e) { toast(e.message, true); } }
+function toast(msg, err) { const t = $('#toast'); t.textContent = msg; t.className = (err ? 'err ' : '') + 'on'; clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 3200); }
+
+// ---------- ticket grouping ----------
+const NOT_TICKET = new Set(['lab', 'qa', 'fe', 'be', 'v', 'agent']);
+const TICKET_RE = /(?:^|[^a-z])([a-z]{2,5})-?(\d{3,5})(?!\d)/gi;
+function ticketIn(s) { for (const m of (s || '').matchAll(TICKET_RE)) if (!NOT_TICKET.has(m[1].toLowerCase())) return { key: m[1].toUpperCase() + '-' + m[2], text: m[0].replace(/^[^a-z]/i, '') }; return null; }
+const ticketOf = (w) => ticketIn(w.branch) || ticketIn(w.name);
+function buildGroups(rows) {
+  const info = rows.map((w) => ({ w, t: ticketOf(w) }));
+  const byNum = {}; info.forEach((x) => { if (x.t) byNum[x.t.key.split('-')[1]] = x.t.key; });
+  const base = (n) => n.replace(/-(qa\d*|stack|preview|prod|spec)$/, '');
+  for (const x of info) { if (x.t) { x.key = x.t.key; continue; } const m = x.w.name.match(/(?:^|-)(\d{4})(?!\d)/); x.key = m && byNum[m[1]] ? byNum[m[1]] : 'name:' + base(x.w.name); }
+  const groups = new Map(); info.forEach((x) => { if (!groups.has(x.key)) groups.set(x.key, []); groups.get(x.key).push(x.w); });
+  const out = [], other = [];
+  for (const [key, list] of groups) {
+    if (key.startsWith('name:') && list.length < 2) { other.push(...list); continue; }
+    const lead = [...list].sort((a, b) => (a.branch || '').length - (b.branch || '').length)[0];
+    const tk = ticketIn(lead.branch);
+    const slug = ((lead.branch || '').split('/').pop() || '').replace(/^qa-/, '').replace(tk ? tk.text : '', '').replace(/(^-|-$)/g, '').replace(/-/g, ' ').trim();
+    out.push({ id: key, key: key.startsWith('name:') ? key.slice(5).replace(/^[a-z]+-/, '') : key, title: slug, list });
+  }
+  const m = { size: (g) => -sum(g.list), last: (g) => Math.min(...g.list.map((w) => w.lastCommit || 9e15)), name: (g) => g.key, status: (g) => Math.min(...g.list.map((w) => ORDER.indexOf(w.status))) }[ui.sort];
+  out.sort((a, b) => (m(a) > m(b) ? 1 : m(a) < m(b) ? -1 : 0));
+  if (other.length) out.push({ id: 'other', key: 'No Ticket', title: '', list: other });
+  return out;
+}
+
+// ---------- derived ----------
+const SORTS = { size: (a, b) => total(b) - total(a), last: (a, b) => (a.lastCommit || 9e15) - (b.lastCommit || 9e15), name: (a, b) => a.name.localeCompare(b.name),
+  status: (a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || total(b) - total(a) };
+function inNav(w) {
+  const n = ui.nav;
+  if (n.kind === 'status') return w.status === n.value;
+  if (n.kind === 'repo') return w.repoName === n.value && w.status !== 'main';
+  return w.status !== 'main';
+}
+function rows() {
+  const q = ui.q.trim().toLowerCase();
+  return S.worktrees.filter((w) => inNav(w) && (!q || (w.name + ' ' + (w.branch || '') + ' ' + w.reason).toLowerCase().includes(q))).sort(SORTS[ui.sort]);
+}
+
+// ---------- loading ----------
+async function load(quiet) {
+  try {
+    S = await (await fetch('/api/state')).json(); loadedAt = Date.now();
+    for (const p of [...sel]) if (!find(p) || find(p).status === 'main') sel.delete(p);
+    render();
+    fetch('/api/chats').then((r) => r.json()).then((j) => { C = j.chats; render(); }).catch(() => {});
+    clearTimeout(load.t); if (S.sizing) load.t = setTimeout(() => load(true), 3500);
+  } catch (e) { if (!quiet) toast('Couldn’t load worktrees: ' + e.message, true); }
+}
+
+// ---------- rendering ----------
+function render() {
+  if (!S) return;
+  const list = rows();
+  renderSidebar(); renderToolbar(list); renderNotice(); renderList(list); renderInspector();
+  $('#app').classList.toggle('insp', ui.inspector); $('#app').classList.toggle('no-side', !ui.sidebar);
+}
+
+function renderSidebar() {
+  const cnt = (f) => S.worktrees.filter(f).length;
+  const item = (kind, value, label, ic, color, count, extra) => {
+    const on = ui.nav.kind === kind && ui.nav.value === value;
+    return h('button', { class: 'nav-i' + (on ? ' on' : ''), 'aria-current': on ? 'page' : null, onclick: () => { ui.nav = { kind, value }; store.set('nav', ui.nav); sel.clear(); anchor = null; render(); } },
+      h('span', { class: 'ic' }, icon(ic, '', color)), h('span', { class: 't' }, label), count != null ? h('span', { class: 'c' }, String(count)) : null);
+  };
+  const repos = [...new Set(S.worktrees.filter((w) => w.status !== 'main').map((w) => w.repoName))].sort();
+  const nav = $('#nav');
+  nav.replaceChildren(...[
+    h('div', { class: 'nav-h' }, 'Cleanup'),
+    item('all', '', 'All Worktrees', 'stack', 'var(--label2)', cnt((w) => w.status !== 'main')),
+    ...['safe', 'review', 'active', 'keep'].map((s) => item('status', s, STATUS[s].label, STATUS[s].icon, STATUS[s].color, cnt((w) => w.status === s))),
+    cnt((w) => w.status === 'prunable') ? item('status', 'prunable', 'Prunable', 'dash', 'var(--gray)', cnt((w) => w.status === 'prunable')) : null,
+    item('status', 'main', 'Main Checkouts', 'home', 'var(--gray)', cnt((w) => w.status === 'main')),
+    h('div', { class: 'nav-h' }, 'Repositories'),
+    ...repos.map((r) => item('repo', r, r, 'folder', 'var(--label2)', cnt((w) => w.repoName === r && w.status !== 'main'))),
+    h('div', { class: 'nav-h' }, 'Claude'),
+    item('chats', '', 'Chats', 'chat', 'var(--label2)', C ? C.length : null)].filter(Boolean));
+  const d = S.disk, free = d.free / d.total;
+  $('#storage').replaceChildren(...[h('div', { class: 'sec-text' }, 'Storage'), h('div', { class: 'meter' + (free < .1 ? ' low' : '') }, h('i', { style: `width:${(1 - free) * 100}%` })),
+    h('div', {}, `${fmt(d.free)} available`), h('div', { class: 'sec-text' }, `of ${fmt(d.total)}`),
+    S.sizing ? h('div', { class: 'sec-text', style: 'margin-top:6px;display:flex;gap:6px;align-items:center' }, h('span', { class: 'spin' }), `Measuring ${S.sizing} more`) : null].filter(Boolean));
+}
+
+function renderToolbar(list) {
+  const n = ui.nav, chats = n.kind === 'chats';
+  const title = n.kind === 'status' ? STATUS[n.value].label : n.kind === 'repo' ? n.value : chats ? 'Chats' : 'All Worktrees';
+  $('#title').textContent = title;
+  $('#subtitle').textContent = chats ? (C ? plural(C.length, 'chat') : 'Reading chat history…')
+    : `${plural(list.length, 'worktree')} · ${fmt(sum(list))}${n.value === 'safe' ? ' can be freed' : ''}`;
+  $('#groupSel').value = ui.group; $('#sortSel').value = ui.sort;
+  $('#groupSel').style.display = $('#sortSel').style.display = chats ? 'none' : '';
+  const picked = selected().filter((w) => w.status !== 'main');
+  const rm = $('#rmBtn'); rm.disabled = !picked.length; rm.textContent = picked.length > 1 ? `Remove ${picked.length}…` : 'Remove…';
+}
+
+function renderNotice() {
+  const failed = S.ghFailed || [], key = failed.join(',');
+  $('#notice').replaceChildren(!failed.length || ui.noticeOff === key ? '' : h('div', { class: 'notice' }, icon('warn', 'gl', 'var(--orange)'),
+    h('div', { class: 'tx' }, `Pull request status is unavailable for ${failed.join(', ')}, so those worktrees can only be marked Needs Review.`),
+    h('button', { class: 'btn link', onclick: () => { ui.noticeOff = key; store.set('noticeOff', key); render(); } }, 'Dismiss')));
+}
+
+function renderList(list) {
+  const box = $('#list'); const keep = box.scrollTop;
+  visible = [];
+  if (ui.nav.kind === 'chats') { box.setAttribute('aria-label', 'Chats'); box.replaceChildren(renderChats()); return; }
+  box.setAttribute('aria-label', 'Worktrees');
+  if (!list.length) {
+    box.replaceChildren(h('div', { class: 'empty' }, icon('check', '', 'var(--label3)'), h('b', {}, ui.q ? 'No Results' : 'Nothing Here'),
+      ui.q ? `No worktrees match “${ui.q}”.` : 'No worktrees in this category.')); return;
+  }
+  const max = Math.max(1, ...list.map(total));
+  const frag = document.createDocumentFragment();
+  frag.append(h('div', { class: 'cols' }, h('span'), h('span', {}, 'Worktree'), h('span', {}, 'Status'), h('span', { class: 'r' }, 'Size'), h('span', {}, 'Last Commit'), h('span', { class: 'r' }, 'Chats')));
+  const multiRepo = new Set(S.worktrees.map((w) => w.repoName)).size > 1;
+  const row = (w, member) => {
+    visible.push(w); const st = STATUS[w.status], n = chatsOf(w).length, on = sel.has(w.path);
+    return h('div', { class: 'row' + (on ? ' sel' : '') + (member ? ' member' : ''), role: 'option', 'aria-selected': String(on), 'data-path': w.path,
+      onclick: (e) => pick(e, w), ondblclick: () => act('open', { path: w.path, app: 'code' }), oncontextmenu: (e) => ctxMenu(e, w) },
+      icon(st.icon, 'gl', st.color),
+      h('div', { class: 'nm' }, h('div', { class: 'n1' }, w.name, multiRepo && ui.group !== 'repo' ? h('span', { class: 'tag' }, w.repoName) : null),
+        h('div', { class: 'n2 sec-text', title: w.branch || '' }, w.detached ? `Detached at ${w.head}` : w.branch)),
+      h('div', { class: 'st' }, h('div', { class: 's1' }, st.label), h('div', { class: 's2 sec-text', title: w.reason }, w.reason)),
+      h('div', { class: 'r num' }, w.size ? [fmt(w.size.total), h('div', { class: 'bar' }, h('i', { style: `width:${total(w) / max * 100}%` }))] : h('span', { class: 'shim' })),
+      h('div', { class: 'sec-text' }, ago(w.lastCommit)),
+      h('div', { class: 'r sec-text' }, C == null ? '…' : n ? String(n) : '–'));
+  };
+  if (ui.group === 'repo') {
+    const groups = {}; list.forEach((w) => (groups[w.repoName] ||= []).push(w));
+    for (const [repo, l] of Object.entries(groups).sort((a, b) => sum(b[1]) - sum(a[1]))) { frag.append(groupHead({ id: 'repo:' + repo, key: repo, title: '', list: l }, false)); if (!ui.shut.has('repo:' + repo)) l.forEach((w) => frag.append(row(w, true))); }
+  } else if (ui.group === 'ticket') {
+    for (const g of buildGroups(list)) { frag.append(groupHead(g, true)); if (!ui.shut.has(g.id)) g.list.forEach((w) => frag.append(row(w, true))); }
+  } else list.forEach((w) => frag.append(row(w, false)));
+  box.replaceChildren(frag); box.scrollTop = keep;
+}
+
+function groupHead(g, tickets) {
+  const safe = g.list.filter((w) => w.status === 'safe'), shut = ui.shut.has(g.id);
+  const prs = tickets ? [...new Map(g.list.filter((w) => w.pr).map((w) => [w.pr.number, w.pr])).values()] : [];
+  const toggle = () => { shut ? ui.shut.delete(g.id) : ui.shut.add(g.id); store.set('shut', [...ui.shut]); render(); };
+  return h('div', { class: 'grp' + (shut ? ' shut' : ''), onclick: toggle },
+    h('span', { class: 'chev' }, icon('chevron', '')), h('span', { class: 'k' }, g.key), g.title ? h('span', { class: 'sec-text' }, g.title) : null,
+    ...prs.map((p) => h('button', { class: 'chip', title: 'Open pull request on GitHub', onclick: (e) => { e.stopPropagation(); act('openUrl', { url: p.url }); } }, `#${p.number} ${p.state.toLowerCase()}`)),
+    h('span', { class: 'sp' }), h('span', { class: 'sec-text num' }, `${plural(g.list.length, 'worktree')} · ${fmt(sum(g.list))}`),
+    safe.length ? h('button', { class: 'btn link', onclick: (e) => { e.stopPropagation(); removeWt(safe); } }, safe.length === g.list.length ? `Remove All…` : `Remove ${safe.length} Safe…`) : null);
+}
+
+function renderChats() {
+  if (C == null) return h('div', { class: 'empty' }, h('span', { class: 'spin' }), 'Reading chat history…');
+  const q = ui.q.trim().toLowerCase(), wts = S.worktrees.filter((w) => w.status !== 'main');
+  const list = C.filter((c) => { const w = c.linked && find(c.linked); return !q || (c.title + ' ' + (w ? w.name : '')).toLowerCase().includes(q); });
+  if (!list.length) return h('div', { class: 'empty' }, h('b', {}, 'No Chats'), 'No chats match your search.');
+  const wrap = h('div', {});
+  for (const c of list) {
+    const w = c.linked && find(c.linked);
+    wrap.append(h('div', { class: 'chat' }, icon('chat', 'gl', 'var(--label2)'),
+      h('div', { style: 'min-width:0' }, h('div', { class: 'n1', title: c.title }, c.title),
+        h('div', { class: 'n2 sec-text' }, `${ago(c.updated)} · ${plural(c.messages, 'message')} · ${fmt(c.bytes)}${c.auto ? ' · Linked automatically' : ''}`)),
+      h('select', { class: 'popup', 'aria-label': 'Linked worktree', onchange: async (e) => { await act('linkChat', { id: c.id, path: e.target.value }, 'Link saved'); c.linked = e.target.value || null; c.auto = false; render(); } },
+        h('option', { value: '' }, 'Not Linked'), wts.map((x) => h('option', { value: x.path, selected: x.path === c.linked }, x.name)),
+        c.linked && !w ? h('option', { value: c.linked, selected: true }, c.linked.split('/').pop() + ' (removed)') : null),
+      h('button', { class: 'btn', onclick: () => act('resumeChat', { id: c.id }, 'Opening Terminal…') }, 'Resume')));
+  }
+  return wrap;
+}
+
+// ---------- selection ----------
+function pick(e, w) {
+  if (w.status === 'main' && false) return;
+  if (e.shiftKey && anchor) { const a = visible.findIndex((x) => x.path === anchor), b = visible.findIndex((x) => x.path === w.path);
+    if (a >= 0 && b >= 0) { if (!e.metaKey) sel.clear(); visible.slice(Math.min(a, b), Math.max(a, b) + 1).forEach((x) => sel.add(x.path)); } }
+  else if (e.metaKey) { sel.has(w.path) ? sel.delete(w.path) : sel.add(w.path); anchor = w.path; }
+  else { sel.clear(); sel.add(w.path); anchor = w.path; }
+  render();
+}
+function move(dir, extend) {
+  if (!visible.length) return;
+  const cur = visible.findIndex((x) => x.path === (extend ? [...sel].pop() : anchor || [...sel][0]));
+  const next = visible[Math.max(0, Math.min(visible.length - 1, cur < 0 ? (dir > 0 ? 0 : visible.length - 1) : cur + dir))];
+  if (!extend) sel.clear(); sel.add(next.path); if (!extend || !anchor) anchor = next.path; render();
+  const el = document.querySelector(`.row[data-path="${CSS.escape(next.path)}"]`); if (el) el.scrollIntoView({ block: 'nearest' });
+}
+
+// ---------- inspector ----------
+function renderInspector() {
+  const el = $('#insp'), picks = selected();
+  if (!picks.length) { el.replaceChildren(h('div', { class: 'empty ter-text' }, h('b', { class: 'ter-text', style: 'font-size:15px' }, 'No Selection'), 'Select a worktree to see its details.')); return; }
+  if (picks.length > 1) {
+    const rmable = picks.filter((w) => w.status !== 'main'), deps = picks.reduce((a, w) => a + (w.size ? w.size.deps : 0), 0);
+    el.replaceChildren(h('div', { class: 'ibody' },
+      h('div', { class: 'ihead' }, h('div', {}, h('div', { class: 't' }, plural(picks.length, 'Worktree') + ' Selected'), h('div', { class: 'sec-text' }, `${fmt(sum(picks))} in total`))),
+      h('div', { class: 'isec' }, h('h4', {}, 'Status'), ...ORDER.filter((s) => picks.some((w) => w.status === s)).map((s) => h('div', { class: 'mini' }, icon(STATUS[s].icon, 'gl', STATUS[s].color), h('span', { class: 't' }, STATUS[s].label), h('span', { class: 'sec-text' }, String(picks.filter((w) => w.status === s).length))))),
+      h('div', { class: 'isec sec-text' }, `Removing frees ${fmt(sum(rmable))}. Freeing dependencies only frees ${fmt(deps)} and keeps the worktrees.`)),
+      h('div', { class: 'ifoot' }, h('button', { class: 'btn', disabled: !deps, onclick: () => freeDeps(rmable) }, 'Free Dependencies…'), h('button', { class: 'btn destructive', disabled: !rmable.length, onclick: () => removeWt(rmable) }, 'Remove…')));
+    return;
+  }
+  const w = picks[0], st = STATUS[w.status], chats = chatsOf(w), isMain = w.status === 'main';
+  el.replaceChildren(h('div', { class: 'ibody' },
+    h('div', { class: 'ihead' }, icon(st.icon, 'gl', st.color), h('div', { style: 'min-width:0' }, h('div', { class: 't selectable' }, w.name), h('div', { class: 'sec-text', style: 'font-size:12px' }, st.label))),
+    h('div', { class: 'isec sec-text', style: 'font-size:12px' }, `${w.reason}. ${st.help}`),
+    h('div', { class: 'isec' }, h('h4', {}, 'Details'), h('dl', { class: 'kv selectable' },
+      h('dt', {}, 'Branch'), h('dd', {}, w.branch || `Detached at ${w.head}`), h('dt', {}, 'Location'), h('dd', {}, w.path),
+      h('dt', {}, 'Size'), h('dd', {}, w.size ? `${fmt(w.size.total)} (${fmt(w.size.deps)} in dependencies and builds)` : 'Measuring…'),
+      h('dt', {}, 'Last Commit'), h('dd', {}, ago(w.lastCommit)), h('dt', {}, 'Unpushed'), h('dd', {}, w.unpushed != null ? plural(w.unpushed, 'commit') + ' not on a remote' : '–'),
+      h('dt', {}, 'Uncommitted'), h('dd', {}, w.dirty != null ? plural(w.dirty, 'file') : '–'),
+      w.pr ? [h('dt', {}, 'Pull Request'), h('dd', {}, h('button', { class: 'btn link', style: 'padding:0', onclick: () => act('openUrl', { url: w.pr.url }) }, `#${w.pr.number} (${w.pr.state.toLowerCase()})`))] : null)),
+    h('div', { class: 'isec' }, h('h4', {}, 'Open'), h('div', { class: 'btnrow' },
+      h('button', { class: 'btn', onclick: () => act('open', { path: w.path, app: 'code' }) }, 'VS Code'), h('button', { class: 'btn', onclick: () => act('open', { path: w.path, app: 'terminal' }) }, 'Terminal'),
+      h('button', { class: 'btn', onclick: () => act('open', { path: w.path, app: 'finder' }) }, 'Finder'), h('button', { class: 'btn', onclick: () => act('newChat', { path: w.path }, 'Opening Terminal…') }, 'New Claude Chat'))),
+    h('div', { class: 'isec' }, h('h4', {}, `Chats${C ? ' · ' + chats.length : ''}`),
+      C && !chats.length ? h('div', { class: 'sec-text', style: 'font-size:12px' }, 'No chats are linked to this worktree. You can link one from the Chats list.') : null,
+      ...chats.map((c) => h('div', { class: 'mini' }, h('div', { class: 't', title: c.title }, c.title, h('div', { class: 'sec-text', style: 'font-size:11.5px' }, `${ago(c.updated)} · ${plural(c.messages, 'message')}`)), h('button', { class: 'btn', onclick: () => act('resumeChat', { id: c.id }, 'Opening Terminal…') }, 'Resume'))))),
+    isMain ? null : h('div', { class: 'ifoot' }, h('button', { class: 'btn', disabled: !(w.size && w.size.deps), onclick: () => freeDeps([w]) }, 'Free Dependencies…'), h('button', { class: 'btn destructive', onclick: () => removeWt([w]) }, 'Remove…')));
+}
+
+// ---------- context menu ----------
+function ctxMenu(e, w) {
+  e.preventDefault(); if (!sel.has(w.path)) { sel.clear(); sel.add(w.path); anchor = w.path; render(); }
+  const picks = selected().filter((x) => x.status !== 'main'), one = picks.length <= 1, it = (label, fn, dis) => h('button', { disabled: dis, onclick: () => { closeCtx(); fn(); } }, label);
+  const m = h('div', { class: 'ctx' },
+    one ? [it('Open in Visual Studio Code', () => act('open', { path: w.path, app: 'code' })), it('Open in Terminal', () => act('open', { path: w.path, app: 'terminal' })), it('Reveal in Finder', () => act('open', { path: w.path, app: 'finder' })),
+      it('Start Claude Chat', () => act('newChat', { path: w.path }, 'Opening Terminal…')), w.pr ? it(`Open Pull Request #${w.pr.number}`, () => act('openUrl', { url: w.pr.url })) : null] : null,
+    picks.length ? [one ? h('hr') : null, it('Free Dependencies…', () => freeDeps(picks)), it(picks.length > 1 ? `Remove ${picks.length} Worktrees…` : 'Remove…', () => removeWt(picks))] : null);
+  closeCtx(); $('#ctx').append(m);
+  m.style.left = Math.min(e.clientX, innerWidth - m.offsetWidth - 8) + 'px'; m.style.top = Math.min(e.clientY, innerHeight - m.offsetHeight - 8) + 'px';
+}
+const closeCtx = () => $('#ctx').replaceChildren();
+
+// ---------- sheets (modal, attached to the top of the window) ----------
+let sheetCtl = null;
+function openSheet({ title, message, body = [], buttons, cancelValue }) {
+  const scrim = $('#scrim'), el = $('#sheet'); let done; const finished = new Promise((r) => done = r);
+  const ctl = { el, cancelValue, finished, close(v) { scrim.classList.remove('on'); sheetCtl = null; done(v); },
+    set(t, m) { el.querySelector('h2').textContent = t; el.querySelector('p').textContent = m || ''; },
+    setButtons(bs) { el.querySelector('.foot').replaceChildren(...bs.map(mkBtn)); } };
+  const mkBtn = (b) => h('button', { class: 'btn' + (b.kind ? ' ' + b.kind : ''), disabled: b.disabled, onclick: (e) => b.onclick ? b.onclick(e, ctl) : ctl.close(b.value) }, b.label);
+  el.replaceChildren(h('div', { class: 'head' }, h('img', { class: 'appicon', alt: '', src: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6d5ef5"/><stop offset="1" stop-color="#1b9fd1"/></linearGradient></defs><rect width="48" height="48" rx="11" fill="url(#g)"/><g stroke="#fff" stroke-width="3" fill="#3b4fcf" stroke-linecap="round"><path d="M17 12v24M17 24c8 0 10-3 14-8M17 36h14" fill="none"/><circle cx="17" cy="12" r="4"/><circle cx="17" cy="36" r="4"/><circle cx="31" cy="16" r="4"/><circle cx="31" cy="36" r="4"/></g></svg>') }),
+    h('div', {}, h('h2', {}, title), h('p', {}, message || ''))), h('div', { class: 'body' }, body), h('div', { class: 'foot' }, buttons.map(mkBtn)));
+  sheetCtl = ctl; scrim.classList.add('on'); const first = el.querySelector('.foot .btn:not(.destructive):not(:disabled)') || el.querySelector('.foot .btn'); if (first) first.focus();
+  return ctl;
+}
+
+async function freeDeps(ws) {
+  ws = ws.filter((w) => w.status !== 'main'); const bytes = ws.reduce((a, w) => a + (w.size ? w.size.deps : 0), 0);
+  const s = openSheet({ title: `Free ${fmt(bytes)} of Dependencies?`, cancelValue: false,
+    message: `This deletes node_modules and build folders in ${plural(ws.length, 'worktree')}. Your code and Git history aren’t affected, and running pnpm install brings them back.`,
+    body: [h('div', { class: 'box' }, ws.map((w) => h('div', { class: 'it' }, h('span', { class: 't' }, w.name), h('span', { class: 'sec-text num' }, fmt(w.size && w.size.deps)))))],
+    buttons: [{ label: 'Cancel', value: false }, { label: 'Free Space', kind: 'primary', value: true }] });
+  if (!await s.finished) return;
+  let fail = 0; for (const w of ws) { try { await api('cleanDeps', { path: w.path }); } catch (e) { fail++; toast(e.message, true); } }
+  if (!fail) toast(`Freed about ${fmt(bytes)}`); load(true);
+}
+
+async function removeWt(ws) {
+  ws = ws.filter((w) => w.status !== 'main'); if (!ws.length) return;
+  const risky = ws.filter((w) => w.status !== 'safe'), bytes = sum(ws), delBranch = h('input', { type: 'checkbox', checked: true });
+  const s = openSheet({ title: ws.length === 1 ? `Remove “${ws[0].name}”?` : `Remove ${ws.length} Worktrees?`, cancelValue: false,
+    message: `The folders are deleted from your Mac and ${fmt(bytes)} is freed. Git history stays in each main checkout.`,
+    body: [risky.length ? h('div', { class: 'caution' }, `${plural(risky.length, 'worktree')} ${risky.length > 1 ? 'aren’t' : 'isn’t'} marked Safe to Remove. Their work may exist nowhere else: ${risky.map((w) => w.name).join(', ')}.`) : null,
+      ws.length > 1 || risky.length ? h('div', { class: 'box' }, ws.map((w) => h('div', { class: 'it' }, icon(STATUS[w.status].icon, '', STATUS[w.status].color), h('span', { class: 't' }, w.name), h('span', { class: 'sec-text num' }, fmt(total(w)))))) : null,
+      h('label', { class: 'chk' }, delBranch, 'Also delete local branches of safe worktrees')],
+    buttons: [{ label: 'Cancel', value: false }, { label: ws.length > 1 ? `Remove ${ws.length}` : 'Remove', kind: 'destructive', value: true }] });
+  if (!await s.finished) return;
+
+  const results = ws.map((w) => ({ w, state: 'wait', msg: '' })), box = h('div', { class: 'box' });
+  const paint = () => box.replaceChildren(...results.map((r) => h('div', { class: 'it' }, h('span', { class: 't' }, r.w.name, r.msg ? h('div', { style: 'color:var(--red-text)' }, r.msg) : null),
+    r.state === 'ok' ? h('span', { style: 'color:var(--green)' }, 'Removed') : r.state === 'err' ? h('span', { style: 'color:var(--red-text)' }, 'Failed') : r.state === 'run' ? h('span', { class: 'spin' }) : h('span', { class: 'sec-text' }, 'Waiting'))));
+  paint();
+  const p = openSheet({ title: 'Removing…', message: 'Large dependency folders can take a minute.', body: [box], buttons: [{ label: 'Done', kind: 'primary', value: true, disabled: true }], cancelValue: undefined });
+  const run = async (list, force) => { for (const r of list) { r.state = 'run'; r.msg = ''; paint();
+    try { await api('remove', { path: r.w.path, force, deleteBranch: !force && delBranch.checked && r.w.status === 'safe' && !!r.w.branch }); r.state = 'ok'; sel.delete(r.w.path); }
+    catch (e) { r.state = 'err'; r.msg = e.message.split('\n')[0]; } paint(); } };
+  const finish = () => { const failed = results.filter((r) => r.state === 'err');
+    p.set(failed.length ? `${results.length - failed.length} Removed, ${failed.length} Failed` : `Removed ${plural(results.length, 'Worktree')}`, failed.length ? 'Git refused to remove the worktrees below. Forcing discards any uncommitted changes in them.' : `About ${fmt(bytes)} was freed.`);
+    p.setButtons([failed.length ? { label: 'Force Remove Failed', kind: 'destructive', onclick: async (e) => { e.target.disabled = true; await run(failed, true); finish(); } } : null, { label: 'Done', kind: 'primary', value: true }].filter(Boolean)); };
+  await run(results, false); finish(); p.cancelValue = true; await p.finished; load(true);
+}
+
+// ---------- commands from the menu bar, toolbar and keyboard ----------
+const first = () => selected().filter((w) => w.status !== 'main')[0] || selected()[0];
+const COMMANDS = {
+  refresh: () => load(), find: () => { $('#q').focus(); $('#q').select(); },
+  inspector: () => { ui.inspector = !ui.inspector; store.set('inspector', ui.inspector); render(); },
+  sidebar: () => { ui.sidebar = !ui.sidebar; store.set('sidebar', ui.sidebar); render(); },
+  remove: () => removeWt(selected()), freeDeps: () => freeDeps(selected()),
+  openCode: () => first() && act('open', { path: first().path, app: 'code' }), openTerminal: () => first() && act('open', { path: first().path, app: 'terminal' }),
+  openFinder: () => first() && act('open', { path: first().path, app: 'finder' }), newChat: () => first() && act('newChat', { path: first().path }, 'Opening Terminal…'),
+  openPr: () => first() && first().pr && act('openUrl', { url: first().pr.url }),
+};
+window.wtm = { cmd(name) { if (!S) return; if (name.startsWith('group:')) { ui.group = name.slice(6); store.set('groupBy', ui.group); render(); } else if (COMMANDS[name]) COMMANDS[name](); } };
+
+// ---------- events ----------
+$('#q').oninput = (e) => { ui.q = e.target.value; render(); };
+$('#groupSel').onchange = (e) => { ui.group = e.target.value; store.set('groupBy', ui.group); render(); };
+$('#sortSel').onchange = (e) => { ui.sort = e.target.value; store.set('sort', ui.sort); render(); };
+$('#rmBtn').onclick = () => COMMANDS.remove(); $('#inspBtn').onclick = () => COMMANDS.inspector();
+document.addEventListener('click', (e) => { if (!e.target.closest('.ctx')) closeCtx(); });
+document.addEventListener('contextmenu', (e) => { if (!e.target.closest('.row')) e.preventDefault(); });
+// Window dragging and double-click-to-zoom on the unified title bar, like a native toolbar.
+for (const id of ['#toolbar', '#sbDrag']) {
+  $(id).addEventListener('mousedown', (e) => { if (e.button === 0 && !e.target.closest('button, input, select, label, a')) { if (e.detail === 2) window.ipc.postMessage('zoom'); else window.ipc.postMessage('drag'); } });
+}
+$('#list').addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowDown') { e.preventDefault(); move(1, e.shiftKey); } else if (e.key === 'ArrowUp') { e.preventDefault(); move(-1, e.shiftKey); }
+  else if (e.key === 'a' && e.metaKey) { e.preventDefault(); visible.forEach((w) => sel.add(w.path)); render(); }
+  else if (e.key === 'Backspace' || e.key === 'Delete') { e.preventDefault(); COMMANDS.remove(); }
+  else if (e.key === 'Enter') { e.preventDefault(); COMMANDS.openCode(); }
+  else if (e.key === 'Escape') { sel.clear(); render(); }
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') { if (sheetCtl && sheetCtl.cancelValue !== undefined) sheetCtl.close(sheetCtl.cancelValue); else closeCtx(); }
+  else if (e.key === '/' && !/INPUT|SELECT/.test(document.activeElement.tagName) && !sheetCtl) { e.preventDefault(); COMMANDS.find(); }
+});
+window.addEventListener('focus', () => { if (S && Date.now() - loadedAt > 60000) load(true); });
+load();
+</script>
+</body>
+</html>

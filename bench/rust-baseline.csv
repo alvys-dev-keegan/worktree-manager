@@ -1,0 +1,10 @@
+rust,--state-only,1,7.21,4.71,27.44,68
+rust,--state-only,2,7.25,4.80,25.05,68
+rust,--state-only,3,7.02,4.81,29.71,68
+rust,--state-only,4,7.02,4.77,26.40,68
+rust,--state-only,5,7.80,4.97,25.60,68
+rust,--chats-only,1,0.68,0.55,0.37,483
+rust,--chats-only,2,0.50,0.56,0.34,483
+rust,--chats-only,3,0.50,0.57,0.34,485
+rust,--chats-only,4,0.50,0.55,0.33,483
+rust,--chats-only,5,0.50,0.55,0.32,483

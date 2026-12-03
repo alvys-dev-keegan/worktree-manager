@@ -1,8 +1,9 @@
 # Worktree Manager
 
 A small macOS app for cleaning up git worktrees and keeping track of the Claude Code chats tied to them.
-Built in Rust ([wry](https://github.com/tauri-apps/wry) + [tao](https://github.com/tauri-apps/tao) for the
-native window), with a plain HTML/JS interface compiled into the binary. No Node, no local server, no open port.
+Written in C: a pure-C core plus a small Objective-C shell that hosts a `WKWebView` and the native menu bar. The
+interface is plain HTML/JS shipped inside the app bundle. No Node, no local server, no open port. The earlier Rust
+version is kept in `rust/` for comparison and builds with `IMPL=rust ./build.sh`.
 
 ## What it does
 
@@ -36,9 +37,12 @@ banner and their worktrees show as "Needs review".
 ## Build and install
 
 ```bash
-./build.sh            # builds dist/Worktree Manager.app
+./build.sh            # builds dist/Worktree Manager.app (C)
 ./build.sh --install  # also copies it to /Applications
+IMPL=rust ./build.sh  # the Rust version instead
 ```
+
+Needs the Xcode command line tools (`clang`). No third-party libraries.
 
 The icon is drawn by `assets/make-icon.swift` during the build.
 
@@ -54,14 +58,47 @@ Mac; it is valid for 10 years. To reset, delete that keychain and the `signing.p
 ## Layout
 
 ```
-rust/src/core.rs     worktrees, PR lookup, sizes, chat parsing, actions
-rust/src/main.rs     window, menu, in-process request routing
-rust/ui/index.html   the interface (embedded into the binary)
-assets/              icon generator
+c/src/core.c       worktrees, PR lookup, sizes, chat parsing, actions
+c/src/util.c       strings, subprocesses, thread pool, JSON reader and writer
+c/src/main.m       window, WebView, app:// request routing, menu bar
+ui/index.html      the interface, shared by both versions
+rust/              the earlier Rust version
+bench/             bench.sh and recorded results (Rust vs C)
+assets/            icon generator
 ```
 
-`rust/target/release/worktree-manager --state` prints the JSON the UI reads, which is handy for debugging.
+Debugging from a shell (the binary inside the app, or `c/build/worktree-manager`):
+
+```bash
+worktree-manager --state-only          # the JSON the UI reads for worktrees
+worktree-manager --chats-only          # ... and for chats
+worktree-manager --action open '{"path":"/tmp","app":"finder"}'   # run any API action
+```
+
+`WTM_THREADS` sets the size of the git/gh worker pool (default 12). `WTM_NOCACHE=1` ignores cached sizes.
+
+## Performance
+
+Measured on the author's machine (median of 5 runs; 40 worktrees, 73 chats, 685 MB of transcripts):
+
+| | Rust | C |
+| --- | --- | --- |
+| Chat parsing, wall / peak memory | 0.50 s / 488 MB | 0.51 s / 22 MB |
+| Worktree state, wall | 7.29 s | 6.76 s |
+| Full size recompute, wall | 105 s | 100 s |
+
+Almost all of the time is `git status` and filesystem walks, so the language matters little there. The memory
+drop comes from streaming transcripts line by line instead of loading them whole. Raw runs are in `bench/`.
 
 ## Keyboard
 
-`/` search · `R` refresh · `Esc` close the open panel or dialog
+| Key | Action |
+| --- | --- |
+| ⌘O / ⇧⌘T / ⇧⌘R | Open in VS Code / Terminal / Finder |
+| ⇧⌘N | Start a Claude chat in the worktree |
+| ⇧⌘P | Open the pull request |
+| ⌘⌫ / ⇧⌘⌫ | Remove / free dependencies |
+| ⌘F | Search |
+| ⌘1 ⌘2 ⌘3 | Group by ticket / repository / nothing |
+| ⌃⌘S / ⌥⌘I | Toggle sidebar / inspector |
+| ⌘R | Refresh |

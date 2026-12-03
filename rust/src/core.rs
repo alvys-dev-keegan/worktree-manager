@@ -429,7 +429,7 @@ pub fn state() -> Value {
     });
     for it in &items {
         if it["exists"] == true && it["status"] != "prunable" {
-            queue_size(it["path"].as_str().unwrap_or(""), false);
+            queue_size(it["path"].as_str().unwrap_or(""), std::env::var_os("WTM_NOCACHE").is_some());
         }
     }
     let (done, pending) = {
@@ -454,6 +454,19 @@ pub fn state() -> Value {
         "sizing": pending, "ghOk": prs.values().all(|(_, ok)| *ok),
         "ghFailed": gh_failed,
     })
+}
+
+/// Blocks until the background size workers are idle (benchmarking only).
+pub fn wait_sizes() {
+    loop {
+        {
+            let sz = sizes().lock().unwrap();
+            if sz.queue.is_empty() && sz.running == 0 {
+                return;
+            }
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
 }
 
 pub fn chats() -> Value {

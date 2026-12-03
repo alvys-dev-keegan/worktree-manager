@@ -1,11 +1,17 @@
 #!/bin/bash
-# Builds "Worktree Manager.app" from the Rust crate into ./dist. Pass --install to copy it to ~/Applications.
+# Builds "Worktree Manager.app" into ./dist (C by default; IMPL=rust builds the Rust version). Pass --install to copy it to /Applications.
 set -euo pipefail
 cd "$(dirname "$0")"
-(cd rust && cargo build --release)
+IMPL="${IMPL:-c}"
+case "$IMPL" in
+  c) make -C c >/dev/null; BIN=c/build/worktree-manager ;;
+  rust) (cd rust && cargo build --release); BIN=rust/target/release/worktree-manager ;;
+  *) echo "IMPL must be c or rust" >&2; exit 1 ;;
+esac
 APP="dist/Worktree Manager.app"
 rm -rf "$APP"; mkdir -p "$APP/Contents/MacOS"
-cp rust/target/release/worktree-manager "$APP/Contents/MacOS/WorktreeManager"
+cp "$BIN" "$APP/Contents/MacOS/WorktreeManager"
+mkdir -p "$APP/Contents/Resources" && cp ui/index.html "$APP/Contents/Resources/index.html"
 # Icon: render the PNG, then build the multi-size .icns
 mkdir -p "$APP/Contents/Resources" /tmp/wtm-icon.iconset
 swiftc -O -o /tmp/wtm-make-icon assets/make-icon.swift && /tmp/wtm-make-icon assets/icon.png
