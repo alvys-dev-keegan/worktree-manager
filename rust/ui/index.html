@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Worktree Manager</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --bg:#ffffff; --panel:#f6f7f9; --fg:#16191d; --mut:#667085; --line:#e5e7eb; --hover:#f1f3f6;
+    --acc:#2563eb; --acc-fg:#fff; --shadow:0 8px 30px rgba(0,0,0,.14);
+    --safe:#067647; --safe-bg:#dcfae6; --active:#1d4ed8; --active-bg:#dbeafe;
+    --review:#b54708; --review-bg:#fef0c7; --keep:#b42318; --keep-bg:#fee4e2; --main:#475467; --main-bg:#eaecf0;
+  }
+  @media (prefers-color-scheme: dark) { :root {
+    --bg:#15181d; --panel:#1c2027; --fg:#e9ecf0; --mut:#98a2b3; --line:#2b313a; --hover:#232830;
+    --acc:#5b8def; --acc-fg:#fff; --shadow:0 8px 30px rgba(0,0,0,.5);
+    --safe:#75e0a7; --safe-bg:#0e3a26; --active:#93c5fd; --active-bg:#13294d;
+    --review:#fec84b; --review-bg:#3d2a07; --keep:#fda29b; --keep-bg:#4a1612; --main:#cbd5e1; --main-bg:#2b313a;
+  } }
+  * { box-sizing:border-box; }
+  html, body { height:100%; }
+  body { margin:0; font:13px/1.45 -apple-system, BlinkMacSystemFont, system-ui, sans-serif; background:var(--bg); color:var(--fg); -webkit-font-smoothing:antialiased; }
+  button { font:inherit; color:inherit; background:var(--panel); border:1px solid var(--line); border-radius:7px; padding:5px 11px; cursor:pointer; }
+  button:hover:not(:disabled) { background:var(--hover); }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline:2px solid var(--acc); outline-offset:1px; }
+  button:disabled { opacity:.45; cursor:default; }
+  button.primary { background:var(--acc); border-color:var(--acc); color:var(--acc-fg); font-weight:600; }
+  button.primary:hover:not(:disabled) { filter:brightness(1.08); background:var(--acc); }
+  button.danger { background:var(--keep); border-color:var(--keep); color:#fff; font-weight:600; }
+  button.danger:hover:not(:disabled) { background:var(--keep); filter:brightness(1.1); }
+  button.ghost { background:transparent; border-color:transparent; }
+  button.ghost:hover:not(:disabled) { background:var(--hover); }
+  input[type=search], select { font:inherit; color:var(--fg); background:var(--bg); border:1px solid var(--line); border-radius:7px; padding:5px 9px; }
+  input[type=checkbox] { width:15px; height:15px; accent-color:var(--acc); cursor:pointer; }
+  .sub { color:var(--mut); font-size:12px; }
+  a { color:var(--acc); }
+
+  header { padding:14px 22px 0; border-bottom:1px solid var(--line); background:var(--bg); position:sticky; top:0; z-index:10; }
+  .top { display:flex; align-items:center; gap:16px; }
+  .top h1 { font-size:17px; margin:0; letter-spacing:-.01em; }
+  .disk { flex:1; max-width:460px; }
+  .meter { height:6px; background:var(--line); border-radius:3px; overflow:hidden; margin-bottom:3px; }
+  .meter i { display:block; height:100%; background:var(--acc); border-radius:3px; transition:width .3s; }
+  .meter.hot i { background:var(--keep); }
+  .spacer { flex:1; }
+  .cards { display:grid; grid-template-columns:repeat(4, 1fr); gap:10px; margin:14px 0; }
+  .card { text-align:left; padding:10px 12px; border-radius:10px; background:var(--panel); border:1px solid var(--line); }
+  .card .n { font-size:20px; font-weight:700; letter-spacing:-.02em; }
+  .card .l { font-weight:600; font-size:12px; }
+  .card.on { border-color:var(--acc); box-shadow:0 0 0 1px var(--acc) inset; }
+  .card .dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; }
+  .toolbar { display:flex; gap:8px; align-items:center; padding-bottom:12px; flex-wrap:wrap; }
+  .toolbar input[type=search] { width:260px; }
+  .seg { display:inline-flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  .seg button { border:0; border-radius:0; background:var(--bg); padding:5px 14px; }
+  .seg button.on { background:var(--fg); color:var(--bg); font-weight:600; }
+  .banner { margin:0 0 12px; padding:8px 12px; border-radius:8px; background:var(--review-bg); color:var(--review); }
+
+  main { padding:6px 22px 110px; }
+  table { width:100%; border-collapse:collapse; }
+  thead th { position:sticky; top:var(--head-h, 190px); background:var(--bg); text-align:left; font-size:11.5px; font-weight:600; color:var(--mut); padding:7px 8px; border-bottom:1px solid var(--line); white-space:nowrap; user-select:none; z-index:2; }
+  td { padding:9px 8px; border-bottom:1px solid var(--line); vertical-align:middle; }
+  tbody tr.row:hover td { background:var(--hover); } tbody tr.sel td { background:var(--panel); }
+  tr.group td { padding:14px 8px 6px; border-bottom:1px solid var(--line); font-weight:700; background:var(--bg); }
+  .c-chk { width:30px; } .num { text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .wt-name { font-weight:600; cursor:pointer; } .wt-name:hover { color:var(--acc); }
+  .branch { color:var(--mut); font-size:12px; max-width:420px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .tag { font-size:11px; color:var(--mut); border:1px solid var(--line); border-radius:5px; padding:0 5px; margin-left:6px; font-weight:500; }
+  .pill { display:inline-block; font-size:11.5px; font-weight:600; padding:1px 9px; border-radius:10px; white-space:nowrap; }
+  .pill.safe { color:var(--safe); background:var(--safe-bg); } .pill.active { color:var(--active); background:var(--active-bg); }
+  .pill.review, .pill.prunable { color:var(--review); background:var(--review-bg); } .pill.keep { color:var(--keep); background:var(--keep-bg); }
+  .pill.main { color:var(--main); background:var(--main-bg); }
+  .reason { color:var(--mut); font-size:12px; margin-top:2px; }
+  .sizebar { height:3px; background:var(--line); border-radius:2px; margin-top:4px; width:90px; margin-left:auto; }
+  .sizebar i { display:block; height:100%; border-radius:2px; background:var(--mut); }
+  .shimmer { display:inline-block; width:46px; height:12px; border-radius:4px; background:linear-gradient(90deg, var(--line), var(--hover), var(--line)); background-size:200% 100%; animation:sh 1.2s infinite; }
+  @keyframes sh { to { background-position:-200% 0; } }
+  .acts { display:flex; gap:4px; justify-content:flex-end; align-items:center; }
+  .acts .rm { opacity:0; } tr.row:hover .rm, tr.sel .rm { opacity:1; }
+  .chatbtn { padding:1px 8px; border-radius:10px; font-size:12px; }
+
+  .menu { position:fixed; z-index:40; background:var(--bg); border:1px solid var(--line); border-radius:9px; box-shadow:var(--shadow); padding:4px; min-width:220px; }
+  .menu button { display:block; width:100%; text-align:left; border:0; background:transparent; padding:6px 10px; border-radius:6px; }
+  .menu button:hover { background:var(--hover); } .menu hr { border:0; border-top:1px solid var(--line); margin:4px 0; }
+
+  .selbar { position:fixed; left:50%; bottom:18px; transform:translate(-50%, 80px); opacity:0; pointer-events:none; transition:.18s; z-index:30;
+    display:flex; align-items:center; gap:12px; padding:10px 14px; background:var(--bg); border:1px solid var(--line); border-radius:12px; box-shadow:var(--shadow); }
+  .selbar.on { transform:translate(-50%, 0); opacity:1; pointer-events:auto; }
+  .selbar b { font-size:14px; }
+
+  .drawer { position:fixed; top:0; right:0; bottom:0; width:min(440px, 92vw); background:var(--bg); border-left:1px solid var(--line); box-shadow:var(--shadow); z-index:35;
+    transform:translateX(105%); transition:transform .2s; display:flex; flex-direction:column; }
+  .drawer.on { transform:none; }
+  .drawer .hd { padding:16px 18px; border-bottom:1px solid var(--line); display:flex; gap:10px; align-items:flex-start; }
+  .drawer .bd { padding:16px 18px; overflow:auto; flex:1; display:flex; flex-direction:column; gap:16px; }
+  .kv { display:grid; grid-template-columns:96px 1fr; gap:6px 10px; margin:0; } .kv dt { color:var(--mut); } .kv dd { margin:0; word-break:break-all; }
+  .sec h4 { margin:0 0 6px; font-size:11.5px; text-transform:uppercase; letter-spacing:.05em; color:var(--mut); }
+  .sec p { margin:6px 0 0; }
+  .btnrow { display:flex; gap:6px; flex-wrap:wrap; }
+
+  .chat { display:flex; gap:12px; align-items:center; padding:10px 12px; border:1px solid var(--line); border-radius:10px; margin-bottom:8px; }
+  .chat .t { flex:1; min-width:0; } .chat .t b { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .chat select { max-width:230px; }
+  .mini { display:flex; gap:10px; align-items:center; padding:7px 0; border-bottom:1px solid var(--line); } .mini:last-child { border:0; }
+  .mini .t { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+  .scrim { position:fixed; inset:0; background:rgba(0,0,0,.4); display:none; z-index:50; align-items:center; justify-content:center; }
+  .scrim.on { display:flex; }
+  .modal { background:var(--bg); border:1px solid var(--line); border-radius:14px; box-shadow:var(--shadow); width:min(580px, 92vw); max-height:84vh; display:flex; flex-direction:column; }
+  .modal .hd { padding:18px 20px 6px; font-size:16px; font-weight:700; }
+  .modal .bd { padding:6px 20px 14px; overflow:auto; display:flex; flex-direction:column; gap:10px; }
+  .modal .ft { padding:12px 20px; border-top:1px solid var(--line); display:flex; gap:8px; justify-content:flex-end; align-items:center; }
+  .list { border:1px solid var(--line); border-radius:9px; }
+  .list .it { display:flex; gap:10px; align-items:center; padding:7px 10px; border-bottom:1px solid var(--line); } .list .it:last-child { border:0; }
+  .list .it .t { flex:1; min-width:0; } .ok { color:var(--safe); } .bad { color:var(--keep); }
+  .warn { padding:8px 10px; border-radius:8px; background:var(--review-bg); color:var(--review); }
+  label.chk { display:inline-flex; gap:7px; align-items:center; cursor:pointer; }
+
+  .empty { text-align:center; padding:60px 20px; color:var(--mut); } .empty b { display:block; color:var(--fg); font-size:15px; margin-bottom:4px; }
+  .spin { width:14px; height:14px; border:2px solid var(--line); border-top-color:var(--acc); border-radius:50%; animation:rot .8s linear infinite; display:inline-block; vertical-align:-3px; margin-right:8px; }
+  @keyframes rot { to { transform:rotate(360deg); } }
+  #toast { position:fixed; top:16px; left:50%; transform:translateX(-50%); background:var(--fg); color:var(--bg); padding:8px 16px; border-radius:9px; display:none; z-index:70; box-shadow:var(--shadow); }
+  #toast.err { background:var(--keep); color:#fff; }
+</style>
+</head>
+<body>
+<header id="head">
+  <div class="top">
+    <h1>Worktree Manager</h1>
+    <div class="disk"><div class="meter" id="meter"><i></i></div><div class="sub" id="diskText">Reading disk…</div></div>
+    <div class="spacer"></div>
+    <span class="sub" id="sizing"></span>
+    <button id="refresh" title="Refresh (R)">Refresh</button>
+  </div>
+  <div class="cards" id="cards"></div>
+  <div class="toolbar">
+    <div class="seg" id="tabs"><button data-tab="wt" class="on">Worktrees</button><button data-tab="chats">Chats</button></div>
+    <input type="search" id="q" placeholder="Search   /">
+    <select id="repoSel"></select>
+    <select id="sortSel" title="Sort">
+      <option value="size">Sort: largest</option><option value="last">Sort: oldest activity</option><option value="name">Sort: name</option><option value="status">Sort: status</option>
+    </select>
+    <label class="chk sub"><input type="checkbox" id="group"> Group by repo</label>
+    <label class="chk sub"><input type="checkbox" id="showMain"> Show main checkouts</label>
+  </div>
+  <div id="banner"></div>
+</header>
+<main id="main"><div class="empty"><span class="spin"></span>Reading your worktrees… the first load takes a few seconds.</div></main>
+
+<div class="selbar" id="selbar">
+  <b id="selCount"></b><span class="sub" id="selSize"></span>
+  <button id="bulkClean" title="Keeps the worktrees, deletes node_modules and build output">Free deps only</button>
+  <button id="bulkRemove" class="danger">Remove…</button>
+  <button id="clearSel" class="ghost">Clear</button>
+</div>
+<aside class="drawer" id="drawer"></aside>
+<div class="scrim" id="scrim"><div class="modal" id="modal"></div></div>
+<div id="toast"></div>
+
+<script>
+const LABEL = { safe:'Safe to remove', review:'Needs review', active:'Active', keep:'Has changes', main:'Main checkout', prunable:'Prunable' };
+const HELP = {
+  safe:'Nothing here is lost: the PR is merged, or closed with every commit on a remote. Clean working tree.',
+  review:'No merged PR was found, so check before removing. It may hold commits that exist nowhere else.',
+  active:'Has an open PR. Probably still in use.',
+  keep:'Uncommitted changes in the working tree. Removing would lose them.',
+  main:'The primary checkout of the repo. Never removable here.',
+  prunable:'Git still lists this worktree but its folder is gone. Prune clears the entry.',
+};
+const DOT = { safe:'var(--safe)', review:'var(--review)', active:'var(--active)', keep:'var(--keep)' };
+const store = { get(k, d) { try { const v = localStorage.getItem('wtm.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } }, set(k, v) { try { localStorage.setItem('wtm.' + k, JSON.stringify(v)); } catch {} } };
+
+let S = null, C = null, sel = new Set(), loadedAt = 0, drawerPath = null;
+let ui = { tab: store.get('tab', 'wt'), filter: store.get('filter', ''), repo: store.get('repo', ''), sort: store.get('sort', 'size'), group: store.get('group', false), showMain: store.get('showMain', false), q: '' };
+
+const $ = (s) => document.querySelector(s);
+const h = (tag, props = {}, ...kids) => { const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) { if (v == null || v === false) continue; k === 'class' ? e.className = v : k.startsWith('on') ? e.addEventListener(k.slice(2), v) : k === 'style' ? e.style.cssText = v : k in e ? e[k] = v : e.setAttribute(k, v); }
+  for (const c of kids.flat(9)) if (c != null && c !== false) e.append(c.nodeType ? c : document.createTextNode(c)); return e; };
+const fmt = (b) => b == null ? '…' : b >= 1e9 ? (b / 1e9).toFixed(1) + ' GB' : b >= 1e6 ? Math.round(b / 1e6) + ' MB' : b > 0 ? Math.round(b / 1e3) + ' KB' : '0';
+const ago = (ms) => { if (!ms) return '–'; const d = (Date.now() - ms) / 864e5; return d < 1 ? 'Today' : d < 2 ? 'Yesterday' : d < 14 ? Math.floor(d) + ' days ago' : d < 60 ? Math.floor(d / 7) + ' weeks ago' : Math.floor(d / 30) + ' months ago'; };
+const total = (w) => w.size ? w.size.total : 0;
+const chatsOf = (w) => C ? C.filter((c) => c.linked === w.path) : [];
+const find = (p) => S.worktrees.find((w) => w.path === p);
+
+function toast(msg, err) { const t = $('#toast'); t.textContent = msg; t.className = err ? 'err' : ''; t.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => t.style.display = 'none', 3800); }
+async function api(name, body) {
+  const r = await fetch('/api/' + name, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {}) });
+  const j = await r.json(); if (!r.ok) throw new Error(j.error || 'Something went wrong'); return j;
+}
+async function act(name, body, msg) { try { await api(name, body); if (msg) toast(msg); } catch (e) { toast(e.message, true); } }
+
+// ---------- modal ----------
+function modal({ title, body, buttons }) {
+  return new Promise((res) => {
+    const close = (v) => { $('#scrim').classList.remove('on'); res(v); };
+    $('#modal').replaceChildren(h('div', { class: 'hd' }, title), h('div', { class: 'bd' }, body),
+      h('div', { class: 'ft' }, buttons.map((b) => h('button', { class: b.kind || '', onclick: () => close(b.value) }, b.label))));
+    $('#scrim').classList.add('on'); $('#modal').querySelector('.ft button:last-child').focus();
+    modal.cancel = () => close(undefined);
+  });
+}
+
+// ---------- loading ----------
+async function load(quiet) {
+  if (!quiet) $('#refresh').disabled = true;
+  try {
+    S = await (await fetch('/api/state')).json(); loadedAt = Date.now();
+    sel = new Set([...sel].filter((p) => find(p) && find(p).status !== 'main'));
+    render();
+    fetch('/api/chats').then((r) => r.json()).then((j) => { C = j.chats; render(); }).catch(() => {});
+    clearTimeout(load.t); if (S.sizing) load.t = setTimeout(() => load(true), 3500);
+  } catch (e) { toast('Could not load: ' + e.message, true); }
+  $('#refresh').disabled = false;
+}
+
+// ---------- derived ----------
+function matches(w) {
+  const q = ui.q.toLowerCase();
+  if (ui.repo && w.repoName !== ui.repo) return false;
+  if (w.status === 'main' && !ui.showMain && ui.filter !== 'main') return false;
+  if (ui.filter && w.status !== ui.filter) return false;
+  return !q || (w.name + ' ' + (w.branch || '') + ' ' + w.reason).toLowerCase().includes(q);
+}
+const ORDER = ['safe', 'review', 'prunable', 'keep', 'active', 'main'];
+const SORTS = { size: (a, b) => total(b) - total(a), last: (a, b) => (a.lastCommit || 9e15) - (b.lastCommit || 9e15), name: (a, b) => a.name.localeCompare(b.name),
+  status: (a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || total(b) - total(a) };
+
+// ---------- render ----------
+function render() {
+  if (!S) return;
+  const d = S.disk;
+  $('#meter').className = 'meter' + (d.free / d.total < .1 ? ' hot' : '');
+  $('#meter').firstChild.style.width = ((d.total - d.free) / d.total * 100) + '%';
+  $('#diskText').textContent = `${fmt(d.free)} free of ${fmt(d.total)}`;
+  $('#sizing').replaceChildren(...(S.sizing ? [h('span', { class: 'spin' }), `Measuring sizes · ${S.sizing} left`] : []));
+
+  const repos = [...new Set(S.worktrees.map((w) => w.repoName))].sort();
+  $('#repoSel').replaceChildren(h('option', { value: '' }, 'All repos'), ...repos.map((r) => h('option', { value: r, selected: r === ui.repo }, r)));
+  $('#sortSel').value = ui.sort; $('#group').checked = ui.group; $('#showMain').checked = ui.showMain;
+  document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === ui.tab));
+  $('#banner').replaceChildren(S.ghOk ? '' : h('div', { class: 'banner' }, `PR lookup failed for ${S.ghFailed.join(', ')}. Their worktrees can only show “Needs review” (no merged-PR check). Run gh auth status, or the repo may not be on GitHub.`));
+
+  renderCards();
+  $('#main').replaceChildren(ui.tab === 'wt' ? renderWt() : renderChats());
+  renderSelBar(); renderDrawer();
+  document.documentElement.style.setProperty('--head-h', $('#head').offsetHeight + 'px');
+}
+
+function renderCards() {
+  const by = (s) => S.worktrees.filter((w) => w.status === s && (!ui.repo || w.repoName === ui.repo));
+  const mk = (key, label, extra) => { const l = by(key); const size = l.reduce((a, w) => a + total(w), 0);
+    return h('button', { class: 'card' + (ui.filter === key ? ' on' : ''), title: HELP[key], onclick: () => { ui.filter = ui.filter === key ? '' : key; store.set('filter', ui.filter); render(); } },
+      h('div', { class: 'l' }, h('span', { class: 'dot', style: `background:${DOT[key]}` }), label), h('div', { class: 'n' }, String(l.length)),
+      h('div', { class: 'sub' }, extra ? extra(size) : fmt(size))); };
+  $('#cards').replaceChildren(mk('safe', 'Safe to remove', (s) => `${fmt(s)} reclaimable`), mk('review', 'Needs review'), mk('active', 'Active · open PR'), mk('keep', 'Has changes', () => 'uncommitted work'));
+}
+
+function menuFor(w, ev) {
+  ev.stopPropagation(); closeMenu();
+  const item = (label, fn) => h('button', { onclick: () => { closeMenu(); fn(); } }, label);
+  const m = h('div', { class: 'menu', id: 'menu' },
+    item('Open in VS Code', () => act('open', { path: w.path, app: 'code' })),
+    item('Open in Terminal', () => act('open', { path: w.path, app: 'terminal' })),
+    item('Start Claude chat here', () => act('newChat', { path: w.path }, 'Opening Terminal…')),
+    item('Reveal in Finder', () => act('open', { path: w.path, app: 'finder' })),
+    w.pr ? item('Open PR #' + w.pr.number + ' on GitHub', () => act('openUrl', { url: w.pr.url })) : null,
+    w.status !== 'main' ? h('hr') : null,
+    w.status !== 'main' && w.size && w.size.deps ? item(`Free ${fmt(w.size.deps)} (node_modules & builds)`, () => cleanDeps([w])) : null,
+    w.status !== 'main' ? item('Remove worktree…', () => removeWt([w])) : null);
+  document.body.append(m);
+  const r = ev.currentTarget.getBoundingClientRect();
+  m.style.top = Math.max(10, Math.min(r.bottom + 4, innerHeight - m.offsetHeight - 10)) + 'px'; m.style.left = Math.max(10, r.right - m.offsetWidth) + 'px';
+}
+function closeMenu() { const m = $('#menu'); if (m) m.remove(); }
+
+function renderWt() {
+  const rows = S.worktrees.filter(matches).sort(SORTS[ui.sort]);
+  if (!rows.length) {
+    const filtered = ui.filter || ui.q || ui.repo;
+    return h('div', { class: 'empty' }, h('b', {}, 'Nothing matches'), filtered ? 'Try clearing the filters.' : 'No worktrees found.',
+      filtered ? h('div', { style: 'margin-top:10px' }, h('button', { onclick: () => { ui.filter = ''; ui.repo = ''; ui.q = ''; $('#q').value = ''; store.set('filter', ''); store.set('repo', ''); render(); } }, 'Clear filters')) : null);
+  }
+  const max = Math.max(1, ...rows.map(total));
+  const selectable = rows.filter((w) => w.status !== 'main');
+  const allOn = selectable.length > 0 && selectable.every((w) => sel.has(w.path));
+  const multiRepo = new Set(S.worktrees.map((w) => w.repoName)).size > 1;
+  const head = h('thead', {}, h('tr', {},
+    h('th', { class: 'c-chk' }, h('input', { type: 'checkbox', checked: allOn, title: 'Select all shown', onchange: (e) => { selectable.forEach((w) => e.target.checked ? sel.add(w.path) : sel.delete(w.path)); render(); } })),
+    h('th', {}, 'Worktree'), h('th', {}, 'Status'), h('th', { class: 'num' }, 'Size'), h('th', {}, 'Last commit'), h('th', { class: 'num' }, 'Chats'), h('th', {})));
+  const body = h('tbody');
+  const row = (w) => {
+    const isMain = w.status === 'main', n = chatsOf(w).length;
+    return h('tr', { class: 'row' + (sel.has(w.path) ? ' sel' : ''), ondblclick: () => openDrawer(w.path) },
+      h('td', { class: 'c-chk' }, isMain ? '' : h('input', { type: 'checkbox', checked: sel.has(w.path), onchange: (e) => { e.target.checked ? sel.add(w.path) : sel.delete(w.path); render(); } })),
+      h('td', {}, h('div', { class: 'wt-name', onclick: () => openDrawer(w.path) }, w.name, !ui.group && multiRepo ? h('span', { class: 'tag' }, w.repoName) : null),
+        h('div', { class: 'branch', title: w.branch || '' }, w.detached ? `detached at ${w.head}` : w.branch)),
+      h('td', {}, h('span', { class: 'pill ' + w.status, title: HELP[w.status] }, LABEL[w.status]), h('div', { class: 'reason' }, w.reason)),
+      h('td', { class: 'num' }, w.size ? [fmt(w.size.total), h('div', { class: 'sizebar' }, h('i', { style: `width:${total(w) / max * 100}%` })),
+        w.size.deps ? h('div', { class: 'sub' }, `${fmt(w.size.deps)} deps`) : null] : h('span', { class: 'shimmer' })),
+      h('td', { class: 'sub' }, ago(w.lastCommit)),
+      h('td', { class: 'num' }, C == null ? h('span', { class: 'sub' }, '…') : n ? h('button', { class: 'chatbtn', title: 'Show chats', onclick: () => openDrawer(w.path) }, String(n)) : h('span', { class: 'sub' }, '–')),
+      h('td', {}, h('div', { class: 'acts' },
+        w.status === 'prunable' ? h('button', { onclick: async () => { await act('prune', { repo: w.repo }, 'Pruned'); load(true); } }, 'Prune')
+          : [isMain ? null : h('button', { class: 'rm', onclick: () => removeWt([w]) }, 'Remove'), h('button', { class: 'ghost', title: 'More actions', onclick: (e) => menuFor(w, e) }, '•••')])));
+  };
+  if (ui.group) {
+    const groups = {}; rows.forEach((w) => (groups[w.repoName] ||= []).push(w));
+    const sum = (l) => l.reduce((s, w) => s + total(w), 0);
+    for (const [repo, list] of Object.entries(groups).sort((a, b) => sum(b[1]) - sum(a[1]))) {
+      body.append(h('tr', { class: 'group' }, h('td', { colSpan: 7 }, repo, h('span', { class: 'sub', style: 'font-weight:400; margin-left:8px' }, `${list.length} · ${fmt(sum(list))}`))));
+      list.forEach((w) => body.append(row(w)));
+    }
+  } else rows.forEach((w) => body.append(row(w)));
+  return h('table', {}, head, body);
+}
+
+// ---------- chats ----------
+function renderChats() {
+  if (C == null) return h('div', { class: 'empty' }, h('span', { class: 'spin' }), 'Reading chat history…');
+  const q = ui.q.toLowerCase();
+  const wts = S.worktrees.filter((w) => w.status !== 'main');
+  const list = C.filter((c) => { const w = c.linked && find(c.linked); return !q || (c.title + ' ' + (w ? w.name : '')).toLowerCase().includes(q); });
+  if (!list.length) return h('div', { class: 'empty' }, h('b', {}, 'No chats found'), 'Try a different search.');
+  const wrap = h('div', {}, h('p', { class: 'sub' }, `${list.length} chats · ${list.filter((c) => c.linked).length} linked to a worktree. Chats link automatically when they mention a worktree’s path; use the menu to link or change one. Resume opens Terminal in the folder the chat started in.`));
+  for (const c of list) {
+    const w = c.linked && find(c.linked);
+    wrap.append(h('div', { class: 'chat' },
+      h('div', { class: 't' }, h('b', { title: c.title }, c.title), h('span', { class: 'sub' }, `${ago(c.updated)} · ${c.messages} messages · ${fmt(c.bytes)}${c.branch ? ' · ' + c.branch : ''}${c.auto ? ' · auto-linked' : ''}`)),
+      h('select', { title: 'Linked worktree', onchange: async (e) => { await act('linkChat', { id: c.id, path: e.target.value }, 'Link saved'); c.linked = e.target.value || null; c.auto = false; render(); } },
+        h('option', { value: '' }, 'Not linked'), wts.map((x) => h('option', { value: x.path, selected: x.path === c.linked }, x.name)),
+        c.linked && !w ? h('option', { value: c.linked, selected: true }, c.linked.split('/').pop() + ' (removed)') : null),
+      h('button', { class: 'primary', onclick: () => act('resumeChat', { id: c.id }, 'Opening Terminal…') }, 'Resume')));
+  }
+  return wrap;
+}
+
+// ---------- drawer ----------
+function openDrawer(p) { drawerPath = p; renderDrawer(); }
+function closeDrawer() { drawerPath = null; renderDrawer(); }
+function renderDrawer() {
+  const dr = $('#drawer'), w = drawerPath && find(drawerPath);
+  dr.classList.toggle('on', !!w); if (!w) return;
+  const chats = chatsOf(w);
+  dr.replaceChildren(
+    h('div', { class: 'hd' }, h('div', { style: 'flex:1; min-width:0' }, h('div', { style: 'font-size:15px; font-weight:700' }, w.name), h('div', { class: 'sub' }, w.branch || `detached at ${w.head}`)),
+      h('button', { class: 'ghost', onclick: closeDrawer, title: 'Close (Esc)' }, '✕')),
+    h('div', { class: 'bd' },
+      h('div', { class: 'sec' }, h('span', { class: 'pill ' + w.status }, LABEL[w.status]), h('p', {}, w.reason + '. ' + HELP[w.status])),
+      h('dl', { class: 'kv sec' }, h('dt', {}, 'Path'), h('dd', {}, w.path), h('dt', {}, 'Size'), h('dd', {}, w.size ? `${fmt(w.size.total)} (${fmt(w.size.deps)} in node_modules and builds)` : 'Measuring…'),
+        h('dt', {}, 'Last commit'), h('dd', {}, ago(w.lastCommit)), h('dt', {}, 'Unpushed'), h('dd', {}, w.unpushed != null ? `${w.unpushed} commit(s) not on any remote` : '–'),
+        h('dt', {}, 'Uncommitted'), h('dd', {}, w.dirty != null ? `${w.dirty} file(s)` : '–'),
+        w.pr ? [h('dt', {}, 'Pull request'), h('dd', {}, h('a', { href: '#', onclick: (e) => { e.preventDefault(); act('openUrl', { url: w.pr.url }); } }, `#${w.pr.number} (${w.pr.state.toLowerCase()})`))] : null),
+      h('div', { class: 'sec' }, h('h4', {}, 'Open'), h('div', { class: 'btnrow' },
+        h('button', { onclick: () => act('open', { path: w.path, app: 'code' }) }, 'VS Code'), h('button', { onclick: () => act('open', { path: w.path, app: 'terminal' }) }, 'Terminal'),
+        h('button', { onclick: () => act('open', { path: w.path, app: 'finder' }) }, 'Finder'), h('button', { class: 'primary', onclick: () => act('newChat', { path: w.path }, 'Opening Terminal…') }, 'New Claude chat'))),
+      h('div', { class: 'sec' }, h('h4', {}, `Chats (${C ? chats.length : '…'})`),
+        C && !chats.length ? h('div', { class: 'sub' }, 'No chats linked. Link one from the Chats tab.') : null,
+        chats.map((c) => h('div', { class: 'mini' }, h('div', { class: 't', title: c.title }, c.title, h('div', { class: 'sub' }, `${ago(c.updated)} · ${c.messages} messages`)), h('button', { onclick: () => act('resumeChat', { id: c.id }, 'Opening Terminal…') }, 'Resume')))),
+      w.status === 'main' ? null : h('div', { class: 'sec' }, h('h4', {}, 'Clean up'), h('div', { class: 'btnrow' },
+        w.size && w.size.deps ? h('button', { onclick: () => cleanDeps([w]) }, `Free ${fmt(w.size.deps)}`) : null, h('button', { class: 'danger', onclick: () => removeWt([w]) }, 'Remove worktree…')))));
+}
+
+// ---------- selection bar ----------
+function renderSelBar() {
+  const picked = S.worktrees.filter((w) => sel.has(w.path));
+  $('#selbar').classList.toggle('on', picked.length > 0);
+  $('#selCount').textContent = `${picked.length} selected`;
+  const t = picked.reduce((a, w) => a + total(w), 0), dps = picked.reduce((a, w) => a + (w.size ? w.size.deps : 0), 0);
+  $('#selSize').textContent = `Remove frees ${fmt(t)} · deps only frees ${fmt(dps)}`;
+}
+
+// ---------- destructive flows ----------
+async function cleanDeps(ws) {
+  const bytes = ws.reduce((a, w) => a + (w.size ? w.size.deps : 0), 0);
+  const ok = await modal({ title: `Free ${fmt(bytes)}?`, buttons: [{ label: 'Cancel', value: false }, { label: 'Delete dependencies', kind: 'primary', value: true }],
+    body: [h('div', {}, `Deletes node_modules and build output (.next, .turbo, .tscache, .angular, dist) in ${ws.length} worktree${ws.length > 1 ? 's' : ''}. Your code and git history stay. Run pnpm install in a worktree to bring it back.`),
+      h('div', { class: 'list' }, ws.map((w) => h('div', { class: 'it' }, h('div', { class: 't' }, w.name), h('span', { class: 'sub' }, fmt(w.size && w.size.deps)))))] });
+  if (!ok) return;
+  let fail = 0; for (const w of ws) { try { await api('cleanDeps', { path: w.path }); } catch (e) { fail++; toast(e.message, true); } }
+  if (!fail) toast(`Freed about ${fmt(bytes)}`); load(true);
+}
+
+async function removeWt(ws) {
+  const risky = ws.filter((w) => w.status !== 'safe'); const bytes = ws.reduce((a, w) => a + total(w), 0);
+  const delBranch = h('input', { type: 'checkbox', checked: true });
+  const ok = await modal({ title: `Remove ${ws.length} worktree${ws.length > 1 ? 's' : ''}?`, buttons: [{ label: 'Cancel', value: false }, { label: `Remove and free ${fmt(bytes)}`, kind: 'danger', value: true }],
+    body: [h('div', {}, 'The folders are deleted from disk. Git history stays in the main checkout.'),
+      risky.length ? h('div', { class: 'warn' }, `${risky.length} ${risky.length > 1 ? 'are' : 'is'} not marked safe. Their work may exist nowhere else: ${risky.map((w) => w.name).join(', ')}.`) : null,
+      h('div', { class: 'list' }, ws.map((w) => h('div', { class: 'it' }, h('div', { class: 't' }, h('b', {}, w.name), h('div', { class: 'sub' }, w.reason)), h('span', { class: 'pill ' + w.status }, LABEL[w.status]), h('span', { class: 'sub' }, fmt(total(w)))))),
+      h('label', { class: 'chk' }, delBranch, 'Also delete local branches of safe worktrees')] });
+  if (!ok) return;
+  const results = ws.map((w) => ({ w, state: 'wait', msg: '' }));
+  const box = h('div', { class: 'list' });
+  const paint = () => box.replaceChildren(...results.map((r) => h('div', { class: 'it' }, h('div', { class: 't' }, r.w.name, r.msg ? h('div', { class: 'sub bad' }, r.msg) : null),
+    r.state === 'ok' ? h('span', { class: 'ok' }, 'Removed') : r.state === 'err' ? h('span', { class: 'bad' }, 'Failed') : r.state === 'run' ? h('span', { class: 'spin' }) : h('span', { class: 'sub' }, 'Waiting'))));
+  paint();
+  const p = modal({ title: 'Removing…', body: [box], buttons: [{ label: 'Close', kind: 'primary', value: true }] });
+  const closeBtn = $('#modal .ft button'); closeBtn.disabled = true;
+  for (const r of results) {
+    r.state = 'run'; paint();
+    try { await api('remove', { path: r.w.path, deleteBranch: delBranch.checked && r.w.status === 'safe' && !!r.w.branch }); r.state = 'ok'; sel.delete(r.w.path); }
+    catch (e) { r.state = 'err'; r.msg = e.message.split('\n')[0]; }
+    paint();
+  }
+  const failed = results.filter((r) => r.state === 'err');
+  $('#modal .hd').textContent = failed.length ? `${results.length - failed.length} removed, ${failed.length} failed` : `Removed ${results.length}. Freed about ${fmt(bytes)}`;
+  if (failed.length) {
+    $('#modal .ft').prepend(h('button', { class: 'danger', onclick: async (e) => {
+      e.target.disabled = true;
+      for (const r of failed) { r.state = 'run'; paint(); try { await api('remove', { path: r.w.path, force: true }); r.state = 'ok'; r.msg = ''; sel.delete(r.w.path); } catch (er) { r.state = 'err'; r.msg = er.message.split('\n')[0]; } paint(); }
+      $('#modal .hd').textContent = 'Done'; } }, 'Force remove failed ones (discards uncommitted changes)'));
+  }
+  closeBtn.disabled = false; await p; load(true);
+}
+
+// ---------- events ----------
+$('#refresh').onclick = () => load();
+$('#q').oninput = (e) => { ui.q = e.target.value; render(); };
+$('#repoSel').onchange = (e) => { ui.repo = e.target.value; store.set('repo', ui.repo); render(); };
+$('#sortSel').onchange = (e) => { ui.sort = e.target.value; store.set('sort', ui.sort); render(); };
+$('#group').onchange = (e) => { ui.group = e.target.checked; store.set('group', ui.group); render(); };
+$('#showMain').onchange = (e) => { ui.showMain = e.target.checked; store.set('showMain', ui.showMain); render(); };
+$('#tabs').onclick = (e) => { const t = e.target.dataset.tab; if (t) { ui.tab = t; store.set('tab', t); render(); } };
+$('#clearSel').onclick = () => { sel.clear(); render(); };
+$('#bulkRemove').onclick = () => removeWt(S.worktrees.filter((w) => sel.has(w.path)));
+$('#bulkClean').onclick = () => cleanDeps(S.worktrees.filter((w) => sel.has(w.path)));
+document.addEventListener('click', (e) => { if (!e.target.closest('.menu')) closeMenu(); });
+document.addEventListener('keydown', (e) => {
+  const typing = /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName);
+  if (e.key === 'Escape') {
+    if ($('#scrim').classList.contains('on')) { if (!$('#modal .ft button:last-child').disabled) modal.cancel && modal.cancel(); }
+    else if ($('#menu')) closeMenu(); else if (drawerPath) closeDrawer(); else if (typing) document.activeElement.blur();
+  } else if (e.key === '/' && !typing) { e.preventDefault(); $('#q').focus(); }
+  else if (e.key === 'r' && !typing && !e.metaKey && !e.ctrlKey) load();
+});
+window.addEventListener('focus', () => { if (S && Date.now() - loadedAt > 60000) load(true); });
+load();
+</script>
+</body>
+</html>
