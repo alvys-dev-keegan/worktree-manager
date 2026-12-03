@@ -19,7 +19,7 @@
   } }
   * { box-sizing:border-box; }
   html, body { height:100%; }
-  body { margin:0; font:13px/1.45 -apple-system, BlinkMacSystemFont, system-ui, sans-serif; background:var(--bg); color:var(--fg); -webkit-font-smoothing:antialiased; }
+  body { display:flex; flex-direction:column; overflow:hidden; margin:0; font:13px/1.45 -apple-system, BlinkMacSystemFont, system-ui, sans-serif; background:var(--bg); color:var(--fg); -webkit-font-smoothing:antialiased; }
   button { font:inherit; color:inherit; background:var(--panel); border:1px solid var(--line); border-radius:7px; padding:5px 11px; cursor:pointer; }
   button:hover:not(:disabled) { background:var(--hover); }
   button:focus-visible, input:focus-visible, select:focus-visible { outline:2px solid var(--acc); outline-offset:1px; }
@@ -35,7 +35,7 @@
   .sub { color:var(--mut); font-size:12px; }
   a { color:var(--acc); }
 
-  header { padding:14px 22px 0; border-bottom:1px solid var(--line); background:var(--bg); position:sticky; top:0; z-index:10; }
+  header { flex:none; padding:14px 22px 0; border-bottom:1px solid var(--line); background:var(--bg); }
   .top { display:flex; align-items:center; gap:16px; }
   .top h1 { font-size:17px; margin:0; letter-spacing:-.01em; }
   .disk { flex:1; max-width:460px; }
@@ -43,9 +43,9 @@
   .meter i { display:block; height:100%; background:var(--acc); border-radius:3px; transition:width .3s; }
   .meter.hot i { background:var(--keep); }
   .spacer { flex:1; }
-  .cards { display:grid; grid-template-columns:repeat(4, 1fr); gap:10px; margin:14px 0; }
+  .cards { display:grid; grid-template-columns:repeat(4, 1fr); gap:10px; margin:12px 0; }
   .card { text-align:left; padding:10px 12px; border-radius:10px; background:var(--panel); border:1px solid var(--line); }
-  .card .n { font-size:20px; font-weight:700; letter-spacing:-.02em; }
+  .card .n { font-size:18px; font-weight:700; letter-spacing:-.02em; line-height:1.2; }
   .card .l { font-weight:600; font-size:12px; }
   .card.on { border-color:var(--acc); box-shadow:0 0 0 1px var(--acc) inset; }
   .card .dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; }
@@ -56,12 +56,20 @@
   .seg button.on { background:var(--fg); color:var(--bg); font-weight:600; }
   .banner { margin:0 0 12px; padding:8px 12px; border-radius:8px; background:var(--review-bg); color:var(--review); }
 
-  main { padding:6px 22px 110px; }
+  main { flex:1; min-height:0; overflow:auto; padding:0 22px 110px; }
   table { width:100%; border-collapse:collapse; }
-  thead th { position:sticky; top:var(--head-h, 190px); background:var(--bg); text-align:left; font-size:11.5px; font-weight:600; color:var(--mut); padding:7px 8px; border-bottom:1px solid var(--line); white-space:nowrap; user-select:none; z-index:2; }
+  thead th { position:sticky; top:0; background:var(--bg); text-align:left; font-size:11.5px; font-weight:600; color:var(--mut); padding:7px 8px; border-bottom:1px solid var(--line); white-space:nowrap; user-select:none; z-index:2; }
   td { padding:9px 8px; border-bottom:1px solid var(--line); vertical-align:middle; }
   tbody tr.row:hover td { background:var(--hover); } tbody tr.sel td { background:var(--panel); }
   tr.group td { padding:14px 8px 6px; border-bottom:1px solid var(--line); font-weight:700; background:var(--bg); }
+  tr.row.member td:nth-child(2) { padding-left:24px; }
+  tr.tgroup td { padding:12px 8px 8px; background:var(--panel); border-top:6px solid var(--bg); border-bottom:1px solid var(--line); }
+  .ghead { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  .ghead .key { font-weight:700; font-size:14px; } .ghead .gt { color:var(--mut); }
+  .ghead .grow { flex:1; }
+  .chip { font-size:11.5px; border:1px solid var(--line); border-radius:10px; padding:0 8px; background:var(--bg); cursor:pointer; color:var(--fg); }
+  .chip.merged { color:var(--safe); } .chip.open { color:var(--active); } .chip.closed { color:var(--mut); }
+  .gchat { margin:3px 0 0 26px; font-size:12px; color:var(--mut); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .c-chk { width:30px; } .num { text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; }
   .wt-name { font-weight:600; cursor:pointer; } .wt-name:hover { color:var(--acc); }
   .branch { color:var(--mut); font-size:12px; max-width:420px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -140,7 +148,7 @@
     <select id="sortSel" title="Sort">
       <option value="size">Sort: largest</option><option value="last">Sort: oldest activity</option><option value="name">Sort: name</option><option value="status">Sort: status</option>
     </select>
-    <label class="chk sub"><input type="checkbox" id="group"> Group by repo</label>
+    <select id="groupSel" title="Group worktrees"><option value="ticket">Group: ticket</option><option value="repo">Group: repo</option><option value="none">Group: none</option></select>
     <label class="chk sub"><input type="checkbox" id="showMain"> Show main checkouts</label>
   </div>
   <div id="banner"></div>
@@ -171,7 +179,7 @@ const DOT = { safe:'var(--safe)', review:'var(--review)', active:'var(--active)'
 const store = { get(k, d) { try { const v = localStorage.getItem('wtm.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } }, set(k, v) { try { localStorage.setItem('wtm.' + k, JSON.stringify(v)); } catch {} } };
 
 let S = null, C = null, sel = new Set(), loadedAt = 0, drawerPath = null;
-let ui = { tab: store.get('tab', 'wt'), filter: store.get('filter', ''), repo: store.get('repo', ''), sort: store.get('sort', 'size'), group: store.get('group', false), showMain: store.get('showMain', false), q: '' };
+let ui = { tab: store.get('tab', 'wt'), filter: store.get('filter', ''), repo: store.get('repo', ''), sort: store.get('sort', 'size'), group: store.get('groupBy', 'ticket'), showMain: store.get('showMain', false), q: '' };
 
 const $ = (s) => document.querySelector(s);
 const h = (tag, props = {}, ...kids) => { const e = document.createElement(tag);
@@ -237,14 +245,13 @@ function render() {
 
   const repos = [...new Set(S.worktrees.map((w) => w.repoName))].sort();
   $('#repoSel').replaceChildren(h('option', { value: '' }, 'All repos'), ...repos.map((r) => h('option', { value: r, selected: r === ui.repo }, r)));
-  $('#sortSel').value = ui.sort; $('#group').checked = ui.group; $('#showMain').checked = ui.showMain;
+  $('#sortSel').value = ui.sort; $('#groupSel').value = ui.group; $('#showMain').checked = ui.showMain;
   document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === ui.tab));
   $('#banner').replaceChildren(S.ghOk ? '' : h('div', { class: 'banner' }, `PR lookup failed for ${S.ghFailed.join(', ')}. Their worktrees can only show “Needs review” (no merged-PR check). Run gh auth status, or the repo may not be on GitHub.`));
 
   renderCards();
   $('#main').replaceChildren(ui.tab === 'wt' ? renderWt() : renderChats());
   renderSelBar(); renderDrawer();
-  document.documentElement.style.setProperty('--head-h', $('#head').offsetHeight + 'px');
 }
 
 function renderCards() {
@@ -289,11 +296,11 @@ function renderWt() {
     h('th', { class: 'c-chk' }, h('input', { type: 'checkbox', checked: allOn, title: 'Select all shown', onchange: (e) => { selectable.forEach((w) => e.target.checked ? sel.add(w.path) : sel.delete(w.path)); render(); } })),
     h('th', {}, 'Worktree'), h('th', {}, 'Status'), h('th', { class: 'num' }, 'Size'), h('th', {}, 'Last commit'), h('th', { class: 'num' }, 'Chats'), h('th', {})));
   const body = h('tbody');
-  const row = (w) => {
+  const row = (w, extra = '') => {
     const isMain = w.status === 'main', n = chatsOf(w).length;
-    return h('tr', { class: 'row' + (sel.has(w.path) ? ' sel' : ''), ondblclick: () => openDrawer(w.path) },
+    return h('tr', { class: 'row' + extra + (sel.has(w.path) ? ' sel' : ''), ondblclick: () => openDrawer(w.path) },
       h('td', { class: 'c-chk' }, isMain ? '' : h('input', { type: 'checkbox', checked: sel.has(w.path), onchange: (e) => { e.target.checked ? sel.add(w.path) : sel.delete(w.path); render(); } })),
-      h('td', {}, h('div', { class: 'wt-name', onclick: () => openDrawer(w.path) }, w.name, !ui.group && multiRepo ? h('span', { class: 'tag' }, w.repoName) : null),
+      h('td', {}, h('div', { class: 'wt-name', onclick: () => openDrawer(w.path) }, w.name, ui.group !== 'repo' && multiRepo ? h('span', { class: 'tag' }, w.repoName) : null),
         h('div', { class: 'branch', title: w.branch || '' }, w.detached ? `detached at ${w.head}` : w.branch)),
       h('td', {}, h('span', { class: 'pill ' + w.status, title: HELP[w.status] }, LABEL[w.status]), h('div', { class: 'reason' }, w.reason)),
       h('td', { class: 'num' }, w.size ? [fmt(w.size.total), h('div', { class: 'sizebar' }, h('i', { style: `width:${total(w) / max * 100}%` })),
@@ -304,15 +311,69 @@ function renderWt() {
         w.status === 'prunable' ? h('button', { onclick: async () => { await act('prune', { repo: w.repo }, 'Pruned'); load(true); } }, 'Prune')
           : [isMain ? null : h('button', { class: 'rm', onclick: () => removeWt([w]) }, 'Remove'), h('button', { class: 'ghost', title: 'More actions', onclick: (e) => menuFor(w, e) }, '•••')])));
   };
-  if (ui.group) {
+  const sumSize = (l) => l.reduce((s, w) => s + total(w), 0);
+  if (ui.group === 'repo') {
     const groups = {}; rows.forEach((w) => (groups[w.repoName] ||= []).push(w));
-    const sum = (l) => l.reduce((s, w) => s + total(w), 0);
-    for (const [repo, list] of Object.entries(groups).sort((a, b) => sum(b[1]) - sum(a[1]))) {
-      body.append(h('tr', { class: 'group' }, h('td', { colSpan: 7 }, repo, h('span', { class: 'sub', style: 'font-weight:400; margin-left:8px' }, `${list.length} · ${fmt(sum(list))}`))));
+    for (const [repo, list] of Object.entries(groups).sort((a, b) => sumSize(b[1]) - sumSize(a[1]))) {
+      body.append(h('tr', { class: 'group' }, h('td', { colSpan: 7 }, repo, h('span', { class: 'sub', style: 'font-weight:400; margin-left:8px' }, `${list.length} · ${fmt(sumSize(list))}`))));
       list.forEach((w) => body.append(row(w)));
+    }
+  } else if (ui.group === 'ticket') {
+    for (const g of buildGroups(rows)) {
+      const pickable = g.list.filter((w) => w.status !== 'main'), safe = g.list.filter((w) => w.status === 'safe');
+      const allOn = pickable.length > 0 && pickable.every((w) => sel.has(w.path));
+      const counts = {}; g.list.forEach((w) => counts[w.status] = (counts[w.status] || 0) + 1);
+      const allSafe = safe.length === g.list.length;
+      const chat = C && g.list.flatMap(chatsOf).sort((a, b) => b.updated - a.updated)[0];
+      const prs = [...new Map(g.list.filter((w) => w.pr).map((w) => [w.pr.number, w.pr])).values()];
+      body.append(h('tr', { class: 'tgroup' }, h('td', { colSpan: 7 },
+        h('div', { class: 'ghead' },
+          pickable.length ? h('input', { type: 'checkbox', checked: allOn, title: 'Select this ticket’s worktrees', onchange: (e) => { pickable.forEach((w) => e.target.checked ? sel.add(w.path) : sel.delete(w.path)); render(); } }) : h('span', { style: 'width:15px' }),
+          h('span', { class: 'key' }, g.key || 'No ticket'), g.title ? h('span', { class: 'gt' }, g.title) : null,
+          prs.map((p) => h('button', { class: 'chip ' + p.state.toLowerCase(), title: 'Open PR on GitHub', onclick: () => act('openUrl', { url: p.url }) }, `#${p.number} ${p.state.toLowerCase()}`)),
+          h('span', { class: 'grow' }),
+          h('span', { class: 'sub' }, `${g.list.length} worktree${g.list.length > 1 ? 's' : ''} · ${fmt(sumSize(g.list))}`),
+          allSafe ? h('span', { class: 'pill safe' }, 'All safe') : Object.entries(counts).map(([s, n]) => h('span', { class: 'pill ' + s, title: HELP[s] }, `${n} ${LABEL[s].toLowerCase()}`)),
+          safe.length ? h('button', { class: allSafe ? 'danger' : '', onclick: () => removeWt(safe) }, allSafe ? `Remove all · ${fmt(sumSize(safe))}` : `Remove ${safe.length} safe · ${fmt(sumSize(safe))}`) : null),
+        chat ? h('div', { class: 'gchat', title: chat.title }, `Last chat: ${chat.title}`) : null)));
+      g.list.forEach((w) => body.append(row(w, ' member')));
     }
   } else rows.forEach((w) => body.append(row(w)));
   return h('table', {}, head, body);
+}
+
+// ---------- ticket grouping ----------
+const NOT_TICKET = new Set(['lab', 'qa', 'fe', 'be', 'v', 'agent']);
+const TICKET_RE = /(?:^|[^a-z])([a-z]{2,5})-?(\d{3,5})(?!\d)/gi;
+function ticketIn(s) {
+  for (const m of (s || '').matchAll(TICKET_RE)) if (!NOT_TICKET.has(m[1].toLowerCase())) return { key: m[1].toUpperCase() + '-' + m[2], text: m[0].replace(/^[^a-z]/i, '') };
+  return null;
+}
+function ticketOf(w) { return ticketIn(w.branch) || ticketIn(w.name); }
+
+// Groups worktrees into ticket families (across repos). Falls back to a bare number match, then a shared base name.
+function buildGroups(rows) {
+  const info = rows.map((w) => ({ w, t: ticketOf(w) }));
+  const byNum = {}; info.forEach((x) => { if (x.t) byNum[x.t.key.split('-')[1]] = x.t.key; });
+  const base = (n) => n.replace(/-(qa\d*|stack|preview|prod|spec)$/, '');
+  for (const x of info) {
+    if (x.t) { x.key = x.t.key; continue; }
+    const m = x.w.name.match(/(?:^|-)(\d{4})(?!\d)/);
+    x.key = m && byNum[m[1]] ? byNum[m[1]] : 'name:' + base(x.w.name);
+  }
+  const groups = new Map(); info.forEach((x) => { if (!groups.has(x.key)) groups.set(x.key, []); groups.get(x.key).push(x.w); });
+  const out = [], other = [];
+  for (const [key, list] of groups) {
+    if (key.startsWith('name:') && list.length < 2) { other.push(...list); continue; }
+    const lead = [...list].sort((a, b) => (a.branch || '').length - (b.branch || '').length)[0];
+    const slug = ((lead.branch || '').split('/').pop() || '').replace(/^qa-/, '').replace(ticketIn(lead.branch) ? ticketIn(lead.branch).text : '', '').replace(/(^-|-$)/g, '').replace(/-/g, ' ').trim();
+    out.push({ key: key.startsWith('name:') ? key.slice(5).replace(/^[a-z]+-/, '') : key, title: slug, list });
+  }
+  const m = { size: (g) => -g.list.reduce((s, w) => s + total(w), 0), last: (g) => Math.min(...g.list.map((w) => w.lastCommit || 9e15)), name: (g) => g.key,
+    status: (g) => Math.min(...g.list.map((w) => ORDER.indexOf(w.status))) }[ui.sort];
+  out.sort((a, b) => (m(a) > m(b) ? 1 : m(a) < m(b) ? -1 : 0));
+  if (other.length) out.push({ key: '', title: 'Worktrees without a ticket', list: other });
+  return out;
 }
 
 // ---------- chats ----------
@@ -419,7 +480,7 @@ $('#refresh').onclick = () => load();
 $('#q').oninput = (e) => { ui.q = e.target.value; render(); };
 $('#repoSel').onchange = (e) => { ui.repo = e.target.value; store.set('repo', ui.repo); render(); };
 $('#sortSel').onchange = (e) => { ui.sort = e.target.value; store.set('sort', ui.sort); render(); };
-$('#group').onchange = (e) => { ui.group = e.target.checked; store.set('group', ui.group); render(); };
+$('#groupSel').onchange = (e) => { ui.group = e.target.value; store.set('groupBy', ui.group); render(); };
 $('#showMain').onchange = (e) => { ui.showMain = e.target.checked; store.set('showMain', ui.showMain); render(); };
 $('#tabs').onclick = (e) => { const t = e.target.dataset.tab; if (t) { ui.tab = t; store.set('tab', t); render(); } };
 $('#clearSel').onclick = () => { sel.clear(); render(); };

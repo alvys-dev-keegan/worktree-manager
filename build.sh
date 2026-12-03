@@ -30,7 +30,26 @@ cat > "$APP/Contents/Info.plist" <<PL
 <key>NSHighResolutionCapable</key><true/>
 </dict></plist>
 PL
-codesign --force --deep --sign - "$APP" >/dev/null 2>&1 || true
+# Sign with a stable local identity so macOS keeps granting the same permissions across rebuilds.
+# One-time setup: ./scripts/setup-signing.sh. Without it the app gets an ad-hoc signature and macOS
+# re-asks for permissions (e.g. Documents access) after every build.
+SIGN_ID="${SIGN_ID:-Worktree Manager Local}"
+SIGN_KC="$HOME/Library/Keychains/worktree-manager-signing.keychain-db"
+# Self-signed identities are only found by hash, not by name.
+SIGN_HASH=""
+[ -f "$SIGN_KC" ] && SIGN_HASH=$(security find-identity -p codesigning "$SIGN_KC" | awk -v n="\"$SIGN_ID\"" 'index($0, n) { print $2; exit }')
+if [ -n "$SIGN_HASH" ]; then
+  security unlock-keychain -p "$(cat "$HOME/.worktree-manager/signing.pw")" "$SIGN_KC"
+  # codesign only sees identities in the keychain search list: add ours for this step, then restore the list.
+  KCS=(); while IFS= read -r l; do KCS+=("$l"); done < <(security list-keychains -d user | sed 's/^[[:space:]]*"//; s/"$//')
+  trap 'security list-keychains -d user -s "${KCS[@]}"' EXIT
+  security list-keychains -d user -s "${KCS[@]}" "$SIGN_KC"
+  codesign --force --deep --sign "$SIGN_HASH" --identifier com.local.worktree-manager "$APP"
+  echo "Signed with \"$SIGN_ID\""
+else
+  echo "WARNING: no signing identity; run ./scripts/setup-signing.sh. Using an ad-hoc signature." >&2
+  codesign --force --deep --sign - "$APP" >/dev/null 2>&1 || true
+fi
 echo "Built $APP"
 if [ "${1:-}" = "--install" ]; then
   rm -rf ~/Applications/"Worktree Manager.app"
