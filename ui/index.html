@@ -131,6 +131,43 @@
   #inspector > div { width:var(--insp-w); }
   #inspector .ibody { flex:1; overflow:auto; padding:62px 16px 16px; display:flex; flex-direction:column; gap:18px; }
   #inspector .ifoot { padding:12px 16px; border-top:.5px solid var(--sep); display:flex; gap:8px; justify-content:flex-end; }
+
+  /* ---- responsive: the middle pane adapts to its own width, so toggling the sidebar or inspector reflows it ---- */
+  #main { container: main / inline-size; }
+  #toolbar > * { flex:none; }
+  #toolbar .titles { flex:1 1 110px; min-width:110px; }
+  .search { flex:0 1 200px; min-width:100px; }
+  .grp > * { flex:none; }
+  .grp > .k { flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .grp > .sec-text:not(.num) { flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .grp > .chip { flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  @container main (max-width: 800px) {
+    #groupSel { display:none; }                       /* Group By stays on View and ⌘1 ⌘2 ⌘3 */
+    .cols, .row { grid-template-columns:30px minmax(120px,1fr) minmax(100px,170px) 84px 96px; }
+    .cols > :nth-child(6), .row > :nth-child(6) { display:none; }
+  }
+  @container main (max-width: 640px) {
+    #sortSel { display:none; }
+    .cols, .row { grid-template-columns:30px minmax(110px,1fr) minmax(90px,150px) 80px; }
+    .cols > :nth-child(5), .row > :nth-child(5) { display:none; }
+    .grp > .chip { display:none; }
+    .chat .popup { max-width:130px; }
+  }
+  @container main (max-width: 500px) {
+    .search { display:none; }
+    .cols, .row { grid-template-columns:30px minmax(100px,1fr) 78px; }
+    .cols > :nth-child(3), .row > :nth-child(3) { display:none; }   /* the status glyph still shows the state */
+    .grp .num { display:none; }
+  }
+  /* Narrow windows: the inspector floats over the list below the toolbar instead of squeezing it. */
+  @media (max-width: 1100px) {
+    #app, #app.no-side { grid-template-columns:var(--side-w) minmax(0,1fr); }
+    #app.no-side { grid-template-columns:0 minmax(0,1fr); }
+    #inspector { position:fixed; top:52px; right:0; bottom:0; z-index:20; }
+    #app.insp #inspector { box-shadow:-8px 0 24px rgba(0,0,0,.22); }
+    #app:not(.insp) #inspector, #app:not(.has-sel) #inspector { display:none; }   /* only floats up for a selection */
+    #inspector .ibody { padding-top:16px; }
+  }
   .ihead { display:flex; gap:10px; align-items:flex-start; } .ihead .gl { width:30px; height:30px; }
   .ihead .t { font-size:15px; font-weight:600; letter-spacing:-.01em; word-break:break-all; }
   .isec h4 { margin:0 0 6px; font-size:11px; font-weight:600; color:var(--label2); }
@@ -148,6 +185,14 @@
   .sheet h2 { margin:0 0 4px; font-size:13px; font-weight:700; } .sheet p { margin:0; font-size:12px; color:var(--label2); }
   .sheet .body { overflow:auto; display:flex; flex-direction:column; gap:10px; }
   .sheet .foot { display:flex; gap:8px; justify-content:flex-end; align-items:center; }
+  .sheet.wide { width:min(560px, 94vw); }
+  .sheet .field { display:flex; flex-direction:column; gap:4px; } .sheet .field > .lbl { font-size:12px; font-weight:600; }
+  .sheet .hint { font-size:11.5px; color:var(--label2); } .sheet .hint.warn { color:var(--red-text); }
+  .sheet input[type=text], .sheet textarea { font:inherit; font-size:12px; padding:5px 8px; border-radius:6px; border:0; background:var(--fill); color:var(--label); outline:none; width:100%; box-sizing:border-box; }
+  .sheet input[type=text]:focus, .sheet textarea:focus { box-shadow:0 0 0 3px color-mix(in srgb, var(--accent) 40%, transparent); }
+  .sheet textarea { resize:vertical; min-height:64px; font-family:ui-monospace, Menlo, monospace; }
+  .sheet .it .x { border:0; background:none; color:var(--label2); font-size:15px; line-height:1; padding:0 2px; cursor:default; } .sheet .it .x:hover { color:var(--red-text); }
+  .sheet .row2 { display:flex; gap:8px; align-items:center; } .sheet .row2 > :first-child { flex:1; }
   .box { border-radius:8px; background:var(--fill); }
   .box .it { display:flex; gap:8px; align-items:center; padding:6px 10px; border-bottom:.5px solid var(--sep); font-size:12px; } .box .it:last-child { border:0; }
   .box .it .t { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -227,6 +272,8 @@ const h = (tag, props = {}, ...kids) => { const e = document.createElement(tag);
   for (const c of kids.flat(9)) if (c != null && c !== false) e.append(c.nodeType ? c : document.createTextNode(c)); return e; };
 const fmt = (b) => b == null ? '…' : b >= 1e9 ? (b / 1e9).toFixed(1) + ' GB' : b >= 1e6 ? Math.round(b / 1e6) + ' MB' : b > 0 ? Math.round(b / 1e3) + ' KB' : '0 KB';
 const ago = (ms) => { if (!ms) return '–'; const d = (Date.now() - ms) / 864e5; return d < 1 ? 'Today' : d < 2 ? 'Yesterday' : d < 14 ? Math.floor(d) + ' days ago' : d < 60 ? Math.floor(d / 7) + ' weeks ago' : Math.floor(d / 30) + ' months ago'; };
+const editorName = () => (S && S.config && S.config.editor) || 'Visual Studio Code';
+const editorShort = () => editorName().replace('Visual Studio Code', 'VS Code');
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const store = { get(k, d) { try { const v = localStorage.getItem('wtm2.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } }, set(k, v) { try { localStorage.setItem('wtm2.' + k, JSON.stringify(v)); } catch {} } };
 const total = (w) => w.size ? w.size.total : 0;
@@ -235,7 +282,7 @@ const sum = (l) => l.reduce((s, w) => s + total(w), 0);
 // ---------- state ----------
 let S = null, C = null, loadedAt = 0;
 const sel = new Set(); let anchor = null, visible = [];
-const ui = { nav: store.get('nav', { kind: 'all', value: '' }), group: store.get('groupBy', 'ticket'), sort: store.get('sort', 'size'), q: '',
+const ui = { nav: ((n) => n && n.kind !== 'chats' ? n : { kind: 'all', value: '' })(store.get('nav', null)), group: store.get('groupBy', 'ticket'), sort: store.get('sort', 'size'), q: '',
   inspector: store.get('inspector', true), sidebar: store.get('sidebar', true), shut: new Set(store.get('shut', [])), noticeOff: store.get('noticeOff', '') };
 const find = (p) => S.worktrees.find((w) => w.path === p);
 const chatsOf = (w) => C ? C.filter((c) => c.linked === w.path) : [];
@@ -303,7 +350,7 @@ function render() {
   if (!S) return;
   const list = rows();
   renderSidebar(); renderToolbar(list); renderNotice(); renderList(list); renderInspector();
-  $('#app').classList.toggle('insp', ui.inspector); $('#app').classList.toggle('no-side', !ui.sidebar);
+  $('#app').classList.toggle('insp', ui.inspector); $('#app').classList.toggle('has-sel', selected().length > 0); $('#app').classList.toggle('no-side', !ui.sidebar);
 }
 
 function renderSidebar() {
@@ -323,38 +370,44 @@ function renderSidebar() {
     item('status', 'main', 'Main Checkouts', 'home', 'var(--gray)', cnt((w) => w.status === 'main')),
     h('div', { class: 'nav-h' }, 'Repositories'),
     ...repos.map((r) => item('repo', r, r, 'folder', 'var(--label2)', cnt((w) => w.repoName === r && w.status !== 'main'))),
-    h('div', { class: 'nav-h' }, 'Claude'),
-    item('chats', '', 'Chats', 'chat', 'var(--label2)', C ? C.length : null)].filter(Boolean));
+    ].filter(Boolean));
   const d = S.disk, free = d.free / d.total;
   $('#storage').replaceChildren(...[h('div', { class: 'sec-text' }, 'Storage'), h('div', { class: 'meter' + (free < .1 ? ' low' : '') }, h('i', { style: `width:${(1 - free) * 100}%` })),
     h('div', {}, `${fmt(d.free)} available`), h('div', { class: 'sec-text' }, `of ${fmt(d.total)}`),
-    S.sizing ? h('div', { class: 'sec-text', style: 'margin-top:6px;display:flex;gap:6px;align-items:center' }, h('span', { class: 'spin' }), `Measuring ${S.sizing} more`) : null].filter(Boolean));
+    S.sizing ? h('div', { class: 'sec-text', style: 'margin-top:6px;display:flex;gap:6px;align-items:center' }, h('span', { class: 'spin' }), `Measuring ${S.sizing} more`) : null,
+    h('button', { class: 'btn', style: 'margin-top:10px;width:100%', title: 'Settings (⌘,)', onclick: () => COMMANDS.settings() }, 'Settings…')].filter(Boolean));
 }
 
 function renderToolbar(list) {
-  const n = ui.nav, chats = n.kind === 'chats';
-  const title = n.kind === 'status' ? STATUS[n.value].label : n.kind === 'repo' ? n.value : chats ? 'Chats' : 'All Worktrees';
+  const n = ui.nav;
+  const title = n.kind === 'status' ? STATUS[n.value].label : n.kind === 'repo' ? n.value : 'All Worktrees';
   $('#title').textContent = title;
-  $('#subtitle').textContent = chats ? (C ? plural(C.length, 'chat') : 'Reading chat history…')
-    : `${plural(list.length, 'worktree')} · ${fmt(sum(list))}${n.value === 'safe' ? ' can be freed' : ''}`;
+  $('#subtitle').textContent = `${plural(list.length, 'worktree')} · ${fmt(sum(list))}${n.value === 'safe' ? ' can be freed' : ''}`;
   $('#groupSel').value = ui.group; $('#sortSel').value = ui.sort;
-  $('#groupSel').style.display = $('#sortSel').style.display = chats ? 'none' : '';
-  const picked = selected().filter((w) => w.status !== 'main');
+    const picked = selected().filter((w) => w.status !== 'main');
   const rm = $('#rmBtn'); rm.disabled = !picked.length; rm.textContent = picked.length > 1 ? `Remove ${picked.length}…` : 'Remove…';
 }
 
 function renderNotice() {
-  const failed = S.ghFailed || [], key = failed.join(',');
-  $('#notice').replaceChildren(!failed.length || ui.noticeOff === key ? '' : h('div', { class: 'notice' }, icon('warn', 'gl', 'var(--orange)'),
-    h('div', { class: 'tx' }, `Pull request status is unavailable for ${failed.join(', ')}, so those worktrees can only be marked Needs Review.`),
-    h('button', { class: 'btn link', onclick: () => { ui.noticeOff = key; store.set('noticeOff', key); render(); } }, 'Dismiss')));
+  const failed = S.ghFailed || [], key = failed.join(','), cfgErr = S.config && S.config.error;
+  const ghNote = !failed.length || ui.noticeOff === key ? null : h('div', { class: 'notice' }, icon('warn', 'gl', 'var(--orange)'),
+    h('div', { class: 'tx' }, `Pull request status is unavailable for ${failed.join(', ')}, so those worktrees can only be marked Needs Review. Check that GitHub CLI is signed in: gh auth status.`),
+    h('button', { class: 'btn link', onclick: () => { ui.noticeOff = key; store.set('noticeOff', key); render(); } }, 'Dismiss'));
+  const cfgNote = cfgErr ? h('div', { class: 'notice' }, icon('warn', 'gl', 'var(--orange)'), h('div', { class: 'tx' }, `${cfgErr} (${S.config.path}/config.json).`)) : null;
+  $('#notice').replaceChildren(...[cfgNote, ghNote].filter(Boolean));
 }
 
 function renderList(list) {
   const box = $('#list'); const keep = box.scrollTop;
   visible = [];
-  if (ui.nav.kind === 'chats') { box.setAttribute('aria-label', 'Chats'); box.replaceChildren(renderChats()); return; }
-  box.setAttribute('aria-label', 'Worktrees');
+  if (!S.worktrees.length) {
+    const roots = (S.config && S.config.roots) || [];
+    box.replaceChildren(h('div', { class: 'empty' }, icon('folder', '', 'var(--label3)'), h('b', {}, 'No Git Repositories Found'),
+      roots.length ? `Looked for repositories directly inside: ${roots.join(', ')}.` : 'No folders to scan are set up yet.',
+      h('div', { class: 'sec-text', style: 'margin-top:8px;max-width:420px' }, 'Add the folders that contain your repositories in Settings.'),
+      h('button', { class: 'btn primary', style: 'margin-top:12px', onclick: () => COMMANDS.settings() }, 'Open Settings…')));
+    return;
+  }
   if (!list.length) {
     box.replaceChildren(h('div', { class: 'empty' }, icon('check', '', 'var(--label3)'), h('b', {}, ui.q ? 'No Results' : 'Nothing Here'),
       ui.q ? `No worktrees match “${ui.q}”.` : 'No worktrees in this category.')); return;
@@ -366,7 +419,7 @@ function renderList(list) {
   const row = (w, member) => {
     visible.push(w); const st = STATUS[w.status], n = chatsOf(w).length, on = sel.has(w.path);
     return h('div', { class: 'row' + (on ? ' sel' : '') + (member ? ' member' : ''), role: 'option', 'aria-selected': String(on), 'data-path': w.path,
-      onclick: (e) => pick(e, w), ondblclick: () => act('open', { path: w.path, app: 'code' }), oncontextmenu: (e) => ctxMenu(e, w) },
+      onclick: (e) => pick(e, w), ondblclick: () => act('open', { path: w.path, app: 'editor' }), oncontextmenu: (e) => ctxMenu(e, w) },
       icon(st.icon, 'gl', st.color),
       h('div', { class: 'nm' }, h('div', { class: 'n1' }, w.name, multiRepo && ui.group !== 'repo' ? h('span', { class: 'tag' }, w.repoName) : null),
         h('div', { class: 'n2 sec-text', title: w.branch || '' }, w.detached ? `Detached at ${w.head}` : w.branch)),
@@ -393,25 +446,6 @@ function groupHead(g, tickets) {
     ...prs.map((p) => h('button', { class: 'chip', title: 'Open pull request on GitHub', onclick: (e) => { e.stopPropagation(); act('openUrl', { url: p.url }); } }, `#${p.number} ${p.state.toLowerCase()}`)),
     h('span', { class: 'sp' }), h('span', { class: 'sec-text num' }, `${plural(g.list.length, 'worktree')} · ${fmt(sum(g.list))}`),
     safe.length ? h('button', { class: 'btn link', onclick: (e) => { e.stopPropagation(); removeWt(safe); } }, safe.length === g.list.length ? `Remove All…` : `Remove ${safe.length} Safe…`) : null);
-}
-
-function renderChats() {
-  if (C == null) return h('div', { class: 'empty' }, h('span', { class: 'spin' }), 'Reading chat history…');
-  const q = ui.q.trim().toLowerCase(), wts = S.worktrees.filter((w) => w.status !== 'main');
-  const list = C.filter((c) => { const w = c.linked && find(c.linked); return !q || (c.title + ' ' + (w ? w.name : '')).toLowerCase().includes(q); });
-  if (!list.length) return h('div', { class: 'empty' }, h('b', {}, 'No Chats'), 'No chats match your search.');
-  const wrap = h('div', {});
-  for (const c of list) {
-    const w = c.linked && find(c.linked);
-    wrap.append(h('div', { class: 'chat' }, icon('chat', 'gl', 'var(--label2)'),
-      h('div', { style: 'min-width:0' }, h('div', { class: 'n1', title: c.title }, c.title),
-        h('div', { class: 'n2 sec-text' }, `${ago(c.updated)} · ${plural(c.messages, 'message')} · ${fmt(c.bytes)}${c.auto ? ' · Linked automatically' : ''}`)),
-      h('select', { class: 'popup', 'aria-label': 'Linked worktree', onchange: async (e) => { await act('linkChat', { id: c.id, path: e.target.value }, 'Link saved'); c.linked = e.target.value || null; c.auto = false; render(); } },
-        h('option', { value: '' }, 'Not Linked'), wts.map((x) => h('option', { value: x.path, selected: x.path === c.linked }, x.name)),
-        c.linked && !w ? h('option', { value: c.linked, selected: true }, c.linked.split('/').pop() + ' (removed)') : null),
-      h('button', { class: 'btn', onclick: () => act('resumeChat', { id: c.id }, 'Opening Terminal…') }, 'Resume')));
-  }
-  return wrap;
 }
 
 // ---------- selection ----------
@@ -455,10 +489,10 @@ function renderInspector() {
       h('dt', {}, 'Uncommitted'), h('dd', {}, w.dirty != null ? plural(w.dirty, 'file') : '–'),
       w.pr ? [h('dt', {}, 'Pull Request'), h('dd', {}, h('button', { class: 'btn link', style: 'padding:0', onclick: () => act('openUrl', { url: w.pr.url }) }, `#${w.pr.number} (${w.pr.state.toLowerCase()})`))] : null)),
     h('div', { class: 'isec' }, h('h4', {}, 'Open'), h('div', { class: 'btnrow' },
-      h('button', { class: 'btn', onclick: () => act('open', { path: w.path, app: 'code' }) }, 'VS Code'), h('button', { class: 'btn', onclick: () => act('open', { path: w.path, app: 'terminal' }) }, 'Terminal'),
+      h('button', { class: 'btn', onclick: () => act('open', { path: w.path, app: 'editor' }) }, editorShort()), h('button', { class: 'btn', onclick: () => act('open', { path: w.path, app: 'terminal' }) }, 'Terminal'),
       h('button', { class: 'btn', onclick: () => act('open', { path: w.path, app: 'finder' }) }, 'Finder'), h('button', { class: 'btn', onclick: () => act('newChat', { path: w.path }, 'Opening Terminal…') }, 'New Claude Chat'))),
     h('div', { class: 'isec' }, h('h4', {}, `Chats${C ? ' · ' + chats.length : ''}`),
-      C && !chats.length ? h('div', { class: 'sec-text', style: 'font-size:12px' }, 'No chats are linked to this worktree. You can link one from the Chats list.') : null,
+      C && !chats.length ? h('div', { class: 'sec-text', style: 'font-size:12px' }, 'No Claude chats have run in this worktree.') : null,
       ...chats.map((c) => h('div', { class: 'mini' }, h('div', { class: 't', title: c.title }, c.title, h('div', { class: 'sec-text', style: 'font-size:11.5px' }, `${ago(c.updated)} · ${plural(c.messages, 'message')}`)), h('button', { class: 'btn', onclick: () => act('resumeChat', { id: c.id }, 'Opening Terminal…') }, 'Resume'))))),
     isMain ? null : h('div', { class: 'ifoot' }, h('button', { class: 'btn', disabled: !(w.size && w.size.deps), onclick: () => freeDeps([w]) }, 'Free Dependencies…'), h('button', { class: 'btn destructive', onclick: () => removeWt([w]) }, 'Remove…')));
 }
@@ -468,7 +502,7 @@ function ctxMenu(e, w) {
   e.preventDefault(); if (!sel.has(w.path)) { sel.clear(); sel.add(w.path); anchor = w.path; render(); }
   const picks = selected().filter((x) => x.status !== 'main'), one = picks.length <= 1, it = (label, fn, dis) => h('button', { disabled: dis, onclick: () => { closeCtx(); fn(); } }, label);
   const m = h('div', { class: 'ctx' },
-    one ? [it('Open in Visual Studio Code', () => act('open', { path: w.path, app: 'code' })), it('Open in Terminal', () => act('open', { path: w.path, app: 'terminal' })), it('Reveal in Finder', () => act('open', { path: w.path, app: 'finder' })),
+    one ? [it(`Open in ${editorName()}`, () => act('open', { path: w.path, app: 'editor' })), it('Open in Terminal', () => act('open', { path: w.path, app: 'terminal' })), it('Reveal in Finder', () => act('open', { path: w.path, app: 'finder' })),
       it('Start Claude Chat', () => act('newChat', { path: w.path }, 'Opening Terminal…')), w.pr ? it(`Open Pull Request #${w.pr.number}`, () => act('openUrl', { url: w.pr.url })) : null] : null,
     picks.length ? [one ? h('hr') : null, it('Free Dependencies…', () => freeDeps(picks)), it(picks.length > 1 ? `Remove ${picks.length} Worktrees…` : 'Remove…', () => removeWt(picks))] : null);
   closeCtx(); $('#ctx').append(m);
@@ -526,18 +560,72 @@ async function removeWt(ws) {
   await run(results, false); finish(); p.cancelValue = true; await p.finished; load(true);
 }
 
+
+// ---------- settings ----------
+let settingsCtl = null, onFolders = null;
+async function openSettings() {
+  if (sheetCtl) return;
+  let C; try { C = await (await fetch('/api/config')).json(); } catch (e) { toast('Couldn’t read settings.', true); return; }
+  let roots = C.roots.map((r) => r.path), counts = new Map(C.roots.map((r) => [r.path, r]));
+  const list = h('div', { class: 'box' }), err = h('div', { class: 'hint warn' });
+  const paintRoots = () => list.replaceChildren(...(roots.length ? roots.map((p) => { const i = counts.get(p);
+    return h('div', { class: 'it' }, icon('folder', '', 'var(--label2)'), h('span', { class: 't', title: p }, p),
+      h('span', { class: 'sec-text' }, !i ? 'new' : !i.exists ? 'missing' : `${i.repos} ${i.repos === 1 ? 'repository' : 'repositories'}`),
+      C.rootsFromEnv ? null : h('button', { class: 'x', title: 'Remove', 'aria-label': 'Remove ' + p, onclick: () => { roots = roots.filter((r) => r !== p); paintRoots(); } }, '×')); })
+    : [h('div', { class: 'it sec-text' }, 'No folders yet. Repositories are found automatically in common places like ~/Documents/GitHub.')]));
+  paintRoots();
+  const addRoot = (p) => { if (p && !roots.includes(p)) roots.push(p); paintRoots(); };
+  onFolders = (ps) => ps.forEach(addRoot);
+  const typed = h('input', { type: 'text', placeholder: '~/code or /path/to/folder', 'aria-label': 'Folder path' });
+  typed.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); addRoot(typed.value.trim()); typed.value = ''; } };
+
+  const editors = C.installedEditors.slice(); if (!editors.includes(C.editor)) editors.push(C.editor);
+  const OTHER = '\0other', pop = h('select', { class: 'popup', 'aria-label': 'Editor', disabled: C.editorFromEnv },
+    ...editors.map((n) => h('option', { value: n }, n + (n === C.editor && !C.editorFound ? ' (not found)' : ''))), h('option', { value: OTHER }, 'Other…'));
+  pop.value = C.editor;
+  const other = h('input', { type: 'text', placeholder: 'Application name, e.g. Zed', style: 'display:none', 'aria-label': 'Editor application name' });
+  pop.onchange = () => { other.style.display = pop.value === OTHER ? '' : 'none'; if (pop.value === OTHER) other.focus(); };
+
+  const deps = h('textarea', { rows: 4, 'aria-label': 'Dependency folders', spellcheck: false }); deps.value = C.depDirs.join('\n');
+  const claude = h('input', { type: 'text', 'aria-label': 'Claude command', spellcheck: false }); claude.value = C.claudeCommand;
+  const field = (lbl, ...kids) => h('div', { class: 'field' }, h('div', { class: 'lbl' }, lbl), ...kids.filter(Boolean));
+
+  const body = [
+    field('Repository folders', list, C.rootsFromEnv ? h('div', { class: 'hint' }, 'Set by the GIT_ROOT environment variable. Unset it to edit folders here.')
+      : h('div', { class: 'row2' }, typed, h('button', { class: 'btn', onclick: () => window.ipc.postMessage('chooseFolder') }, 'Choose…')),
+      h('div', { class: 'hint' }, 'Each folder is searched for git repositories, one level deep.')),
+    field('Editor', pop, other, C.editorFromEnv ? h('div', { class: 'hint' }, 'Set by the WTM_EDITOR environment variable.') : h('div', { class: 'hint' }, 'Used by Open in Editor.')),
+    field('Dependency folders', deps, h('div', { class: 'hint' }, 'One folder name per line. “Free Dependencies” deletes these inside a worktree.'),
+      h('button', { class: 'btn', style: 'align-self:flex-start', onclick: () => { deps.value = C.defaults.depDirs.join('\n'); } }, 'Reset to Defaults')),
+    field('Claude command', claude, h('div', { class: 'hint' }, 'Run in Terminal when you start or resume a chat.')),
+    err,
+  ];
+  const s = openSheet({ title: 'Settings', message: `Stored in ${C.path}/config.json`, body, cancelValue: false,
+    buttons: [{ label: 'Cancel', value: false }, { label: 'Save', kind: 'primary', onclick: async (e, ctl) => {
+      err.textContent = ''; const b = e.target; b.disabled = true;
+      try {
+        await api('saveConfig', { roots, editor: pop.value === OTHER ? other.value.trim() : pop.value,
+          depDirs: deps.value.split('\n').map((x) => x.trim()).filter(Boolean), claudeCommand: claude.value.trim() });
+        window.ipc.postMessage('refreshMenu'); ctl.close(true);
+      } catch (x) { err.textContent = x.message; b.disabled = false; }
+    } }] });
+  s.el.classList.add('wide'); s.el.querySelector('input,select,textarea').blur();
+  const saved = await s.finished; s.el.classList.remove('wide'); onFolders = null;
+  if (saved) { toast('Settings saved'); load(true); }
+}
+
 // ---------- commands from the menu bar, toolbar and keyboard ----------
 const first = () => selected().filter((w) => w.status !== 'main')[0] || selected()[0];
 const COMMANDS = {
-  refresh: () => load(), find: () => { $('#q').focus(); $('#q').select(); },
+  settings: () => openSettings(), refresh: () => load(), find: () => { $('#q').focus(); $('#q').select(); },
   inspector: () => { ui.inspector = !ui.inspector; store.set('inspector', ui.inspector); render(); },
   sidebar: () => { ui.sidebar = !ui.sidebar; store.set('sidebar', ui.sidebar); render(); },
   remove: () => removeWt(selected()), freeDeps: () => freeDeps(selected()),
-  openCode: () => first() && act('open', { path: first().path, app: 'code' }), openTerminal: () => first() && act('open', { path: first().path, app: 'terminal' }),
+  openCode: () => first() && act('open', { path: first().path, app: 'editor' }), openTerminal: () => first() && act('open', { path: first().path, app: 'terminal' }),
   openFinder: () => first() && act('open', { path: first().path, app: 'finder' }), newChat: () => first() && act('newChat', { path: first().path }, 'Opening Terminal…'),
   openPr: () => first() && first().pr && act('openUrl', { url: first().pr.url }),
 };
-window.wtm = { cmd(name) { if (!S) return; if (name.startsWith('group:')) { ui.group = name.slice(6); store.set('groupBy', ui.group); render(); } else if (COMMANDS[name]) COMMANDS[name](); } };
+window.wtm = { folders(ps) { if (onFolders) onFolders(ps); }, cmd(name) { if (!S && name !== 'settings') return; if (name.startsWith('group:')) { ui.group = name.slice(6); store.set('groupBy', ui.group); render(); } else if (COMMANDS[name]) COMMANDS[name](); } };
 
 // ---------- events ----------
 $('#q').oninput = (e) => { ui.q = e.target.value; render(); };

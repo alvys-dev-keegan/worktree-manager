@@ -9,7 +9,10 @@ $(OUT): $(SRC) src/util.h src/core.h
 	@mkdir -p build
 	$(CC) $(CFLAGS) -std=gnu11 -o $@ $(SRC) -framework Cocoa -framework WebKit -lpthread
 
+test: $(OUT)
+	bash tests/e2e.sh $(OUT)
+
 clean:
 	rm -rf build
 
-.PHONY: all clean
+.PHONY: all test clean

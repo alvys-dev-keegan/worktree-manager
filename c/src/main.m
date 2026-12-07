@@ -26,6 +26,7 @@ static NSData *route(NSString *method, NSString *path, NSData *body, int *status
         }
         if ([path isEqualToString:@"/api/state"]) return json_data(wtm_state());
         if ([path isEqualToString:@"/api/chats"]) return json_data(wtm_chats());
+        if ([path isEqualToString:@"/api/config"]) return json_data(wtm_config());
     } else if ([method isEqualToString:@"POST"] && [path hasPrefix:@"/api/"]) {
         const char *name = [[path substringFromIndex:5] UTF8String];
         return json_data(wtm_action(name, body.bytes, body.length, status));
@@ -38,6 +39,7 @@ static NSData *route(NSString *method, NSString *path, NSData *body, int *status
 @property(strong) NSWindow *window;
 @property(strong) WKWebView *web;
 @property(strong) NSMutableSet<NSValue *> *live; // scheme tasks still waiting for a reply
+@property(strong) NSMenuItem *editorItem;
 @end
 
 @implementation AppDelegate
@@ -89,6 +91,23 @@ static NSData *route(NSString *method, NSString *path, NSData *body, int *status
         if (e) [self.window performWindowDragWithEvent:e];
     } else if ([s isEqualToString:@"zoom"]) {
         [self.window zoom:nil];
+    } else if ([s isEqualToString:@"chooseFolder"]) {
+        NSOpenPanel *p = [NSOpenPanel openPanel];
+        p.canChooseDirectories = YES;
+        p.canChooseFiles = NO;
+        p.allowsMultipleSelection = YES;
+        p.prompt = @"Add";
+        p.message = @"Choose folders that contain your git repositories";
+        [p beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse r) {
+            if (r != NSModalResponseOK) return;
+            NSMutableArray *paths = [NSMutableArray array];
+            for (NSURL *u in p.URLs) [paths addObject:u.path];
+            NSData *j = [NSJSONSerialization dataWithJSONObject:paths options:0 error:nil];
+            NSString *js = [NSString stringWithFormat:@"window.wtm && window.wtm.folders(%@)", [[NSString alloc] initWithData:j encoding:NSUTF8StringEncoding]];
+            [self.web evaluateJavaScript:js completionHandler:nil];
+        }];
+    } else if ([s isEqualToString:@"refreshMenu"]) {
+        self.editorItem.title = [NSString stringWithFormat:@"Open in %s", wtm_editor()];
     }
 }
 
@@ -118,6 +137,8 @@ static NSMenuItem *add(NSMenu *menu, NSString *title, SEL action, NSString *key,
     m = [[NSMenu alloc] initWithTitle:@"Worktree Manager"];
     add(m, @"About Worktree Manager", @selector(orderFrontStandardAboutPanel:), @"", 0, nil, nil);
     [m addItem:[NSMenuItem separatorItem]];
+    add(m, @"Settings…", @selector(menuCommand:), @",", C, self, @"settings");
+    [m addItem:[NSMenuItem separatorItem]];
     NSMenuItem *services = add(m, @"Services", nil, @"", 0, nil, nil);
     NSMenu *svc = [[NSMenu alloc] initWithTitle:@"Services"];
     services.submenu = svc;
@@ -134,7 +155,7 @@ static NSMenuItem *add(NSMenu *menu, NSString *title, SEL action, NSString *key,
     holder = [bar addItemWithTitle:@"" action:nil keyEquivalent:@""];
     m = [[NSMenu alloc] initWithTitle:@"Worktree"];
     SEL cmd = @selector(menuCommand:);
-    add(m, @"Open in Visual Studio Code", cmd, @"o", C, self, @"openCode");
+    self.editorItem = add(m, [NSString stringWithFormat:@"Open in %s", wtm_editor()], cmd, @"o", C, self, @"openCode");
     add(m, @"Open in Terminal", cmd, @"t", C | S, self, @"openTerminal");
     add(m, @"Reveal in Finder", cmd, @"r", C | S, self, @"openFinder");
     add(m, @"Start Claude Chat", cmd, @"n", C | S, self, @"newChat");
@@ -251,6 +272,13 @@ int main(int argc, char **argv) {
                 puts(c);
                 free(c);
             }
+            return 0;
+        }
+
+        if (has_flag(argc, argv, "--config")) {
+            char *c = wtm_config();
+            puts(c);
+            free(c);
             return 0;
         }
 
