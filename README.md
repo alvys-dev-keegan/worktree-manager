@@ -73,6 +73,8 @@ editor, edit the dependency folders and the Claude command. Changes apply immedi
 | `depDirs` | Folder names "Free dependencies" deletes inside a worktree. Plain names only; paths are ignored. | `node_modules`, `.next`, `.turbo`, `.tscache`, `.angular`, `dist` |
 | `claudeCommand` | Command that starts Claude Code in a terminal. | `claude` |
 
+The Claude command is run as typed in Terminal, so treat `config.json` like your shell profile: anyone who can write it can run commands as you.
+
 Environment variables win over the file: `GIT_ROOT` (colon-separated folders) and `WTM_EDITOR`. A file that is not
 valid JSON is ignored and the app says so in a banner. After editing the file, choose View ▸ Refresh or relaunch.
 

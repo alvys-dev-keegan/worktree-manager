@@ -80,6 +80,8 @@ echo "$OUT" | py "c=d['chats'][0]; assert c['id']=='abc-123' and c['title']=='Fi
 echo "Actions"
 act openUrl '{"url":"http://example.com"}' | grep -q "Only https"; check "refuses non-https links" $?
 act remove '{"path":"/tmp"}' | grep -q "Not a known worktree"; check "refuses paths that are not worktrees" $?
+act open '{"path":"/tmp","app":"finder"}' | grep -q "Not a known worktree"; check "open refuses paths that are not worktrees" $?
+act newChat '{"path":"/tmp"}' | grep -q "Not a known worktree"; check "newChat refuses paths that are not worktrees" $?
 act linkChat '{"id":"../x","path":"/tmp"}' | grep -q "Bad id"; check "rejects malformed chat ids" $?
 act remove "{\"path\":\"$WT\"}" | grep -q "untracked files"; check "git's refusal to drop untracked files is passed through" $?
 rm -rf "$WT/node_modules"

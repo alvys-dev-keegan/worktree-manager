@@ -1428,6 +1428,15 @@ static bool guard(const char *p, char **repo, char **branch, const char **err) {
     return *err == NULL;
 }
 
+// True for any known worktree or main checkout.
+static bool is_known_path(const char *p) {
+    wtv wts = all_worktrees();
+    bool found = false;
+    for (size_t i = 0; i < wts.n && !found; i++) found = strcmp(wts.v[i].path, p) == 0;
+    wtv_free(&wts);
+    return found;
+}
+
 static char *ok_json(void) {
     sb b = {0};
     j_open(&b);
@@ -1540,6 +1549,8 @@ static char *do_action(const char *name, const char *body, size_t bn, char **fai
         char *app = body_str(body, bn, "app");
         if (!path_exists(p)) {
             *fail = xstrdup("Path missing");
+        } else if (!is_known_path(p)) {
+            *fail = xstrdup("Not a known worktree");
         } else if (!app) {
             *fail = xstrdup("Missing app");
         } else if (strcmp(app, "editor") == 0 || strcmp(app, "code") == 0) {
@@ -1575,8 +1586,8 @@ static char *do_action(const char *name, const char *body, size_t bn, char **fai
     }
     if (strcmp(name, "newChat") == 0) {
         NEED(p, "path");
-        if (!path_exists(p)) {
-            *fail = xstrdup("Path missing");
+        if (!path_exists(p) || !is_known_path(p)) {
+            *fail = xstrdup("Not a known worktree");
             free(p);
             return NULL;
         }

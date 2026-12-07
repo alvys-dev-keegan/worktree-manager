@@ -35,7 +35,7 @@ static NSData *route(NSString *method, NSString *path, NSData *body, int *status
     return [@"{\"error\":\"not found\"}" dataUsingEncoding:NSUTF8StringEncoding];
 }
 
-@interface AppDelegate : NSObject <NSApplicationDelegate, WKURLSchemeHandler, WKScriptMessageHandler>
+@interface AppDelegate : NSObject <NSApplicationDelegate, WKURLSchemeHandler, WKScriptMessageHandler, WKNavigationDelegate>
 @property(strong) NSWindow *window;
 @property(strong) WKWebView *web;
 @property(strong) NSMutableSet<NSValue *> *live; // scheme tasks still waiting for a reply
@@ -82,6 +82,11 @@ static NSData *route(NSString *method, NSString *path, NSData *body, int *status
 
 - (void)webView:(WKWebView *)webView stopURLSchemeTask:(id<WKURLSchemeTask>)task {
     @synchronized(self.live) { [self.live removeObject:[NSValue valueWithNonretainedObject:task]]; }
+}
+
+// The page is the whole app; refuse to navigate anywhere else.
+- (void)webView:(WKWebView *)webView decidePolicyForNavigationAction:(WKNavigationAction *)action decisionHandler:(void (^)(WKNavigationActionPolicy))handler {
+    handler([action.request.URL.scheme isEqualToString:@"app"] ? WKNavigationActionPolicyAllow : WKNavigationActionPolicyCancel);
 }
 
 - (void)userContentController:(WKUserContentController *)ucc didReceiveScriptMessage:(WKScriptMessage *)m {
@@ -231,6 +236,7 @@ static NSMenuItem *add(NSMenu *menu, NSString *title, SEL action, NSString *key,
     self.window.minSize = NSMakeSize(860, 520);
     self.window.releasedWhenClosed = NO;
     self.web = [[WKWebView alloc] initWithFrame:frame configuration:cfg];
+    self.web.navigationDelegate = self;
     self.web.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
     self.window.contentView = self.web;
     [self.window center];
